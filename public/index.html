@@ -1,0 +1,1337 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>YFi Control</title>
+<script>
+// Runs before the first paint, so "Same as Windows" doesn't flash the wrong colors.
+if (document.documentElement.dataset.theme === 'system') document.documentElement.dataset.theme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+</script>
+<style>
+:root {
+  --bg: #F4F5F2; --surface: #FFFFFF; --text: #1A1D1B; --text-2: #3F4541;
+  --primary: #14508C; --on-primary: #FFFFFF;
+  --ok: #17542B; --ok-bg: #E4F1E6;
+  --stop: #8E1919; --stop-bg: #FBE7E5;
+  --warn: #5E3F00; --warn-bg: #FCEFCC;
+  --idle: #3F4541; --idle-bg: #E9ECE7;
+  --danger: #A32020; --on-danger: #FFFFFF;
+  --switch-on: #1E6B37; --switch-off: #A32020; --switch-text: #FFFFFF;
+  --border-input: #6F7671; --border: #DADED7;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #1C1F1D; --surface: #272B28; --text: #F3F5F2; --text-2: #D3D9D3;
+  --primary: #9CC7F2; --on-primary: #0C2238;
+  --ok: #B7E4C1; --ok-bg: #1F3A27;
+  --stop: #FFC2BD; --stop-bg: #4A2220;
+  --warn: #F5D78C; --warn-bg: #3F3310;
+  --idle: #D3D9D3; --idle-bg: #343935;
+  --danger: #FF9C94; --on-danger: #3B0907;
+  --switch-on: #6FC285; --switch-off: #FF9C94; --switch-text: #10130F;
+  --border-input: #8D968E; --border: #3B413C;
+  --shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { font-size: 100%; }
+html[data-text="large"] { font-size: 115%; }
+html[data-text="xlarge"] { font-size: 130%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 400 1rem/1.5 'Noto Sans', 'Segoe UI', system-ui, sans-serif;
+}
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 1.375rem; line-height: 1.875rem; font-weight: 600; }
+.muted { color: var(--text-2); }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 3px solid var(--primary) !important; outline-offset: 2px; }
+svg.i { width: 1.5rem; height: 1.5rem; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 8px 16px; border-radius: 8px;
+  border: 1px solid var(--border-input); background: var(--surface);
+  font-weight: 600; cursor: pointer; text-decoration: none; color: var(--text);
+  transition: filter 150ms ease-out, background-color 150ms ease-out;
+}
+.btn:not(.primary):not(.danger):hover:not(:disabled) { background: var(--idle-bg); }
+.btn:not(.primary):not(.danger):active:not(:disabled) { background: var(--border); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+.btn.danger { background: var(--danger); border-color: var(--danger); color: var(--on-danger); }
+.btn.primary:hover:not(:disabled), .btn.danger:hover:not(:disabled) { filter: brightness(0.92); }
+.btn.primary:active:not(:disabled), .btn.danger:active:not(:disabled) { filter: brightness(0.84); }
+.btn:disabled { background: var(--idle-bg); border-color: var(--border); color: var(--idle); cursor: default; }
+.link {
+  background: none; border: 0; padding: 0 4px; min-height: 44px; min-width: 44px;
+  color: var(--primary); font-weight: 600; text-decoration: underline; cursor: pointer;
+}
+.input {
+  width: 100%; min-height: 44px; padding: 8px 12px; border-radius: 8px;
+  border: 1px solid var(--border-input); background: var(--surface); color: var(--text);
+}
+.input::placeholder { color: var(--text-2); }
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.stack { display: flex; flex-direction: column; gap: 16px; }
+.card { background: var(--surface); border-radius: 10px; }
+.pad { padding: 16px; }
+
+/* toggle */
+.toggle {
+  position: relative; flex: none; width: 88px; height: 44px; padding: 0;
+  border: 0; background: none; border-radius: 999px; cursor: pointer;
+}
+.toggle .track {
+  position: absolute; left: 4px; top: 4px; width: 80px; height: 36px; border-radius: 999px;
+  background: var(--switch-off); color: var(--switch-text);
+  display: flex; align-items: center; justify-content: flex-end; padding: 0 12px;
+  font-size: 0.9375rem; font-weight: 600; transition: background-color 150ms ease-out;
+}
+.toggle[aria-checked="true"] .track { background: var(--switch-on); justify-content: flex-start; }
+.toggle .knob {
+  position: absolute; left: 8px; top: 8px; width: 28px; height: 28px; border-radius: 50%;
+  background: #FFFFFF; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transition: left 150ms ease-out;
+}
+.toggle[aria-checked="true"] .knob { left: 52px; }
+/* red means "internet stopped", so a setting that is off stays gray */
+.toggle:is([data-setting], [data-theme-switch])[aria-checked="false"] .track { background: var(--idle-bg); color: var(--idle); box-shadow: inset 0 0 0 1px var(--border-input); }
+.toggle:is([data-setting], [data-theme-switch])[aria-checked="false"] .knob { background: var(--idle); }
+.toggle[aria-busy="true"] { cursor: progress; }
+.toggle[aria-busy="true"] .knob::after, .spin {
+  content: ''; display: block; width: 16px; height: 16px; border-radius: 50%;
+  border: 2px solid var(--text-2); border-right-color: transparent;
+  animation: spin 800ms linear infinite;
+}
+.toggle[aria-busy="true"] .knob::after { margin: 6px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* sign in */
+.signin-wrap { min-height: 100vh; display: grid; place-items: center; padding: 24px; }
+.signin { width: 100%; max-width: 28rem; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.field { display: flex; flex-direction: column; gap: 8px; }
+.field label { font-weight: 600; }
+.pw { display: flex; gap: 8px; }
+.notice { border-radius: 8px; padding: 12px; background: var(--warn-bg); color: var(--warn); }
+.notice.ok { background: var(--ok-bg); color: var(--ok); }
+.notice.bad { background: var(--stop-bg); color: var(--stop); }
+.notice strong { display: block; }
+.addr { border-top: 1px solid var(--border); padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+
+/* shell */
+.app { display: grid; grid-template-columns: 13rem 1fr; min-height: 100vh; }
+.sidebar {
+  background: var(--surface); border-right: 1px solid var(--border);
+  padding: 16px 8px; display: flex; flex-direction: column; gap: 8px;
+  position: sticky; top: 0; height: 100vh;
+}
+.brand { font-weight: 600; padding: 8px 12px 16px; }
+.nav {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 12px;
+  border-radius: 8px; border: 0; background: none; font-weight: 600; text-align: left; cursor: pointer;
+}
+.nav:hover { background: var(--bg); }
+.nav[aria-current="page"] { background: var(--idle-bg); }
+.sidebar .theme-row { margin-top: auto; }
+.theme-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-weight: 600; }
+.sidebar .theme-row { padding-left: 12px; }
+.theme-row .toggle { width: 64px; }
+.theme-row .toggle .track { top: 8px; width: 56px; height: 28px; font-size: 0; box-sizing: border-box; }
+.theme-row .toggle .knob { top: 12px; width: 20px; height: 20px; }
+.theme-row .toggle[aria-checked="true"] .knob { left: 36px; }
+main { padding: 24px 24px 96px; min-width: 0; }
+.view { max-width: 55rem; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+
+.summary { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; }
+.summary p { font-size: 1.5rem; line-height: 2rem; font-weight: 600; }
+.filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.filters .btn[aria-pressed="true"], .filters .btn[aria-pressed="true"]:hover { background: var(--text) !important; border-color: var(--text); color: var(--surface); }
+.group h2 { font-size: 0.875rem; line-height: 1.25rem; font-weight: 600; margin: 8px 0; color: var(--text-2); }
+.group ul { list-style: none; margin: 0; padding: 0; overflow: hidden; }
+.dev { display: flex; align-items: center; gap: 16px; padding-right: 16px; min-height: 4.5rem; }
+.dev + .dev { border-top: 1px solid var(--border); }
+.dev-open {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px;
+  padding: 12px 0 12px 16px; border: 0; background: none; text-align: left; cursor: pointer;
+  border-radius: 8px; align-self: stretch;
+}
+.dev-open:focus-visible { outline-offset: -3px !important; }
+.dev:hover { background: var(--bg); }
+.tile { width: 2rem; height: 2.5rem; display: flex; align-items: center; color: var(--text-2); flex: none; }
+.dev-text { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.dev-name { font-size: 1.125rem; line-height: 1.625rem; font-weight: 600; overflow-wrap: anywhere; }
+.tech { font-size: 0.875rem; color: var(--text-2); overflow-wrap: anywhere; }
+.badge {
+  display: inline-flex; align-items: center; gap: 6px; align-self: flex-start;
+  line-height: 1.375rem;
+}
+.badge svg.i { width: 1.25rem; height: 1.25rem; }
+.badge.ok { color: var(--ok); }
+.badge.stop { color: var(--stop); }
+.badge.warn { background: var(--warn-bg); color: var(--warn); padding: 4px 8px; border-radius: 6px; }
+.badge.idle { color: var(--idle); }
+.dev-side { display: flex; align-items: center; gap: 8px; flex: none; }
+.dev-side .always { color: var(--text-2); }
+.empty { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; padding: 24px 0; }
+.skeleton { height: 4.5rem; border-radius: 12px; background: var(--idle-bg); }
+
+/* details panel */
+.details {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 10; width: 25rem; max-width: 100%;
+  background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow);
+  padding: 16px 24px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;
+}
+.scrim { position: fixed; inset: 0; z-index: 9; background: rgb(0 0 0 / 0.45); }
+.details[hidden] + .scrim { display: none; }
+.details section { border-top: 1px solid var(--border); padding-top: 16px; display: flex; flex-direction: column; gap: 12px; }
+.between { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+details > summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; border-radius: 8px; }
+details > summary::after { content: ''; margin-left: auto; width: 8px; height: 8px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(-45deg); margin-right: 8px; }
+details[open] > summary::after { transform: rotate(45deg); }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 12px 16px; margin: 8px 0 0; }
+.facts dt { color: var(--text-2); }
+.facts dd { margin: 0; overflow-wrap: anywhere; min-width: 0; }
+.bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 16px; margin-right: 8px; }
+.bars i { width: 4px; border-radius: 1px; background: var(--border); }
+.bars i.on { background: var(--text); }
+
+/* lists (websites, help, settings) */
+.list > * + * { border-top: 1px solid var(--border); }
+.item { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px 16px; min-height: 4rem; }
+.item > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.item b { font-weight: 600; display: block; }
+.help details { padding: 4px 16px 4px; }
+.help details > div { padding: 8px 0 16px; display: flex; flex-direction: column; gap: 16px; align-items: flex-start; }
+.help ol { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: column; gap: 12px; }
+.help ol .btn { margin-top: 8px; }
+select.input { width: auto; max-width: 100%; }
+
+/* dialog + toast */
+dialog {
+  border: 1px solid var(--border); border-radius: 12px; padding: 24px; width: 27.5rem; max-width: calc(100vw - 32px);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow);
+}
+dialog::backdrop { background: rgb(0 0 0 / 0.4); }
+dialog .body { display: flex; flex-direction: column; gap: 16px; }
+dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 24px; flex-wrap: wrap; }
+dialog ol { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: column; gap: 8px; }
+#toast {
+  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30;
+  width: max-content; max-width: min(34rem, calc(100vw - 32px));
+  background: var(--text); color: var(--surface); border-radius: 12px; box-shadow: var(--shadow);
+  padding: 4px 8px 4px 16px; display: flex; align-items: center; gap: 8px;
+}
+#toast.error { background: var(--stop-bg); color: var(--stop); border: 1px solid var(--stop); }
+#toast .msg { padding: 8px 0; min-width: 0; overflow-wrap: anywhere; }
+#toast .link { color: inherit; flex: none; }
+#toast details { font-size: 0.875rem; }
+#toast details > summary { font-weight: 400; text-decoration: underline; }
+
+@media (max-width: 800px) {
+  .app { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+  .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; padding: 8px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .brand { display: none; }
+  .nav svg.i { display: none; }
+  .sidebar .theme-row { margin-top: 0; margin-left: auto; flex-direction: row; align-items: center; padding: 0; }
+  main { padding: 16px; }
+  .details { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; }
+}
+</style>
+</head>
+<body>
+
+<svg hidden>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20"/></symbol>
+  <symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="7" width="20" height="15" rx="2"/><path d="m17 2-5 5-5-5"/></symbol>
+  <symbol id="i-tablet" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-unknown" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.46 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+  <symbol id="i-devices" viewBox="0 0 24 24"><path d="M5 12.55a11 11 0 0 1 14 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><path d="M12 20h.01"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20"/></symbol>
+  <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="m4.93 4.93 4.24 4.24m5.66 5.66 4.24 4.24m0-14.14-4.24 4.24m-5.66 5.66-4.24 4.24"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 21v-7m0-4V3m8 18v-9m0-4V3m8 18v-5m0-4V3M2 14h4m4-6h4m4 8h4"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+</svg>
+
+<div id="signinView" class="signin-wrap" hidden>
+  <div class="signin card">
+    <p class="muted">YFi Control</p>
+    <div>
+      <h1>Sign in to your router</h1>
+      <p class="muted" style="margin-top:8px">Use the name and password for your router. It is often on a sticker under the router.</p>
+    </div>
+    <div id="signinNotice" role="alert" hidden></div>
+    <form id="signinForm" class="stack" novalidate>
+      <div class="field">
+        <label for="userInput">User name</label>
+        <input id="userInput" class="input" autocomplete="username">
+      </div>
+      <div class="field">
+        <label for="passInput">Password</label>
+        <div class="pw">
+          <input id="passInput" class="input" type="password" autocomplete="current-password">
+          <button class="btn" type="button" id="showPass">Show</button>
+        </div>
+      </div>
+      <button class="btn primary" type="submit" id="signinBtn">Sign in</button>
+    </form>
+    <div class="addr">
+      <div class="between">
+        <span>Router address: <strong id="addrText">192.168.1.1</strong></span>
+        <button class="link" type="button" id="addrChange" aria-expanded="false">Change</button>
+      </div>
+      <div id="addrEditor" hidden></div>
+      <p class="muted">Made for TETCO WiFi. Other internet companies have not been tested. Your password is not saved on this computer.</p>
+    </div>
+  </div>
+</div>
+
+<div id="appView" class="app" hidden>
+  <nav class="sidebar" aria-label="Sections">
+    <div class="brand">YFi Control</div>
+    <button class="nav" data-view="devices"><svg class="i" aria-hidden="true"><use href="#i-devices"/></svg>Devices</button>
+    <button class="nav" data-view="websites"><svg class="i" aria-hidden="true"><use href="#i-globe"/></svg>Websites</button>
+    <button class="nav" data-view="help"><svg class="i" aria-hidden="true"><use href="#i-help"/></svg>Help</button>
+    <button class="nav" data-view="settings"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg>Settings</button>
+    <div class="theme-row">
+      <span>Dark mode</span>
+      <button class="toggle" role="switch" data-theme-switch aria-label="Dark mode"></button>
+    </div>
+    <button class="nav sign-out" id="signOut"><svg class="i" aria-hidden="true"><use href="#i-out"/></svg>Sign out</button>
+  </nav>
+  <main>
+    <section class="view" data-panel="devices">
+      <div class="summary">
+        <p id="summary" role="status">Looking for your devices…</p>
+        <button class="btn" id="refreshBtn">Refresh</button>
+      </div>
+      <div id="setupNotice" hidden></div>
+      <div id="newNotice" role="status" hidden></div>
+      <div class="filters" id="filters" role="group" aria-label="Show"></div>
+      <input id="search" class="input" type="search" placeholder="Search by name" aria-label="Search by name">
+      <div id="deviceList" class="stack"></div>
+    </section>
+
+    <section class="view" data-panel="websites" hidden>
+      <div>
+        <h1>Stopped websites</h1>
+        <p class="muted" style="margin-top:8px">These websites are stopped for every device on your WiFi, including yours.</p>
+      </div>
+      <form id="siteForm" class="row" style="flex-wrap:nowrap" novalidate>
+        <input id="siteInput" class="input" placeholder="Type a website, like roblox.com" aria-label="Website to stop">
+        <button class="btn primary" style="flex:none" type="submit">Stop website</button>
+      </form>
+      <h2 style="font-size:1.125rem;font-weight:600">Quick choices</h2>
+      <div class="card list" id="categories"></div>
+      <h2 style="font-size:1.125rem;font-weight:600">Your list</h2>
+      <div id="siteList"></div>
+      <p class="muted">Some apps and websites can still open. This works best for websites opened in a browser.</p>
+    </section>
+
+    <section class="view help" data-panel="help" hidden>
+      <h1>What do you need help with?</h1>
+      <div class="card list">
+        <details>
+          <summary>My internet is slow</summary>
+          <div>
+            <ol>
+              <li><strong id="slowCount">Check how many devices are using your WiFi.</strong> More devices means slower internet for each one.<br><button class="btn" data-go="devices">See devices</button></li>
+              <li><strong>Move closer to the router.</strong> Walls make the signal weaker.</li>
+              <li><strong>Try your other WiFi name.</strong> “Faster speed” is better near the router. “Longer range” is better far away.</li>
+              <li><strong>Restart the router.</strong> It takes about 2 minutes.<br><button class="btn" data-action="reboot">Restart router</button></li>
+              <li><strong>Still slow?</strong> Call your internet company.</li>
+            </ol>
+          </div>
+        </details>
+        <details>
+          <summary>Someone I don't know is on my WiFi</summary>
+          <div>
+            <ol>
+              <li>Open Devices and look under “Using WiFi now”.</li>
+              <li>Give a name to every device you know.</li>
+              <li>If you don't know a device, turn its Internet switch off. You can turn it back on any time.</li>
+              <li>Some phones change their ID by themselves. If a phone you stopped comes back as a new device, stop it again.</li>
+            </ol>
+            <button class="btn" data-go="devices">See devices</button>
+          </div>
+        </details>
+        <details>
+          <summary>I don't know which device is which</summary>
+          <div>
+            <ol>
+              <li>Take one phone or laptop. Turn off its WiFi.</li>
+              <li>Wait 30 seconds, then click Refresh on the Devices page.</li>
+              <li>The device that changed to “Not connected” is that phone or laptop.</li>
+              <li>Open it and click Rename. Give it a name you know, like “Mama's phone”.</li>
+            </ol>
+            <button class="btn" data-go="devices">See devices</button>
+          </div>
+        </details>
+        <details>
+          <summary>I want to restart my router</summary>
+          <div>
+            <p>Everyone will lose the internet for about 2 minutes. It will come back by itself.</p>
+            <button class="btn" data-action="reboot">Restart router</button>
+          </div>
+        </details>
+      </div>
+      <h2 style="font-size:1.125rem;font-weight:600">Your WiFi names</h2>
+      <div class="card list" id="wifiNames"><div class="item muted">Checking…</div></div>
+    </section>
+
+    <section class="view" data-panel="settings" hidden>
+      <h1>Settings</h1>
+      <div class="card list">
+        <label class="item"><b>Text size</b>
+          <select class="input" data-setting="textSize">
+            <option value="normal">Normal</option><option value="large">Large</option><option value="xlarge">Extra large</option>
+          </select>
+        </label>
+      </div>
+      <details class="card" style="padding:4px 16px" id="advanced">
+        <summary>Advanced settings</summary>
+        <p class="muted" style="padding-bottom:12px">For when you know a little more, or someone is helping you.</p>
+        <div class="list" style="margin:0 -16px;border-top:1px solid var(--border)">
+          <div class="item"><div><b>Router address</b><span class="muted">The address this app uses to find your router: <span id="settingsAddr"></span></span></div>
+            <button class="btn" data-action="address">Change</button></div>
+          <div class="item"><div><b>Find router automatically</b><span class="muted">If the app can't find your router, let it look for the new address.</span></div>
+            <button class="toggle" role="switch" data-setting="autoFind" aria-label="Find router automatically"></button></div>
+          <label class="item"><div><b>Update the list</b><span class="muted">How often to check for new devices.</span></div>
+            <select class="input" data-setting="refreshSeconds">
+              <option value="15">Every 15 seconds</option><option value="30">Every 30 seconds</option><option value="60">Every minute</option><option value="0">Only when I click Refresh</option>
+            </select></label>
+          <div class="item"><div><b>Show technical details</b><span class="muted">Show Network number and Device ID in the device list.</span></div>
+            <button class="toggle" role="switch" data-setting="showTech" aria-label="Show technical details"></button></div>
+          <div class="item"><div><b>Show devices not seen now</b><span class="muted">Show devices that are not connected.</span></div>
+            <button class="toggle" role="switch" data-setting="showOffline" aria-label="Show devices not seen now"></button></div>
+          <div class="item"><div><b>Warn me about new devices</b><span class="muted">While this app is open, tell me when a device I have never seen joins my WiFi.</span></div>
+            <button class="toggle" role="switch" data-setting="warnNew" aria-label="Warn me about new devices"></button></div>
+          <div class="item"><div><b>Save my device names</b><span class="muted">Keep a copy of the names you gave, or bring them to another computer.</span></div>
+            <div class="row"><button class="btn" data-action="backup">Save to file</button><button class="btn" data-action="restore">Open a file</button></div></div>
+          <div class="item"><div><b>Router information</b><span class="muted">Model and software version. Useful when you call for help.</span></div>
+            <button class="btn" data-action="info">Show</button></div>
+          <div class="item"><div><b>Open router page</b><span class="muted">Open the router's own settings in your browser. For experts.</span></div>
+            <a class="btn" data-portal target="_blank" rel="noopener">Open</a></div>
+          <div class="item"><div><b>Restart router</b><span class="muted">Everyone loses internet for about 2 minutes.</span></div>
+            <button class="btn" data-action="reboot">Restart</button></div>
+          <div class="item"><div><b>Turn off all blocking</b><span class="muted">Give internet back to every stopped device.</span></div>
+            <button class="btn danger" data-action="allowAll">Allow all</button></div>
+          <div class="item"><div><b>Reset this app</b><span class="muted">Forget names and settings on this computer. Your router does not change.</span></div>
+            <button class="btn danger" data-action="reset">Reset</button></div>
+        </div>
+      </details>
+      <input type="file" id="restoreFile" accept=".json,application/json" hidden>
+    </section>
+  </main>
+  <aside class="details" id="details" hidden aria-label="Device details"></aside>
+  <div class="scrim" id="scrim" aria-hidden="true"></div>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlgTitle">
+  <h1 id="dlgTitle"></h1>
+  <div class="body" id="dlgBody" style="margin-top:16px"></div>
+  <div class="actions" id="dlgActions"></div>
+</dialog>
+<div id="toast" hidden></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (id) => `<svg class="i" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+let S = { textSize: 'normal', colorMode: 'system', refreshSeconds: 30, showTech: false, showOffline: true, autoFind: false, warnNew: false, welcomed: false };
+let address = '192.168.1.1';
+let view = 'devices';
+let groups = [], filter = { enabled: false, whitelist: false }, loaded = false, loadError = null;
+let filterMode = 'all';
+let selected = null;          // MAC of the device open in the details panel
+let renaming = false;
+const busy = new Set();       // MACs with a change in flight
+let sites = null, sitesBusy = false;
+
+// ---------- errors, in plain words ----------
+const ERRORS = {
+  LOGIN_FAILED: ['We couldn’t sign you in.', 'The user name or password may be wrong, or someone else is signed in to the router. Check the sticker under your router. Close the router page in your browser, wait 1 minute, and try again.'],
+  EMPTY_FIELDS: ['Please type your user name and password.', 'Both are needed.'],
+  ROUTER_UNREACHABLE: ['We can’t find your router.', 'Check that the router is on and that this computer is on your home WiFi. If your router uses another address, change it.'],
+  ROUTER_SLOW: ['Your router is taking too long.', 'It may be busy. Wait a few seconds and try again.'],
+  COMPUTER_OFFLINE: ['This computer is not connected.', 'WiFi may be off on this computer. Connect to your home WiFi, then try again.'],
+  UNSUPPORTED_ROUTER: ['This router is not supported yet.', 'This app was made for TETCO WiFi. Your router works in a different way.'],
+  BAD_ADDRESS: ['That doesn’t look like a router address.', 'A router address is 4 numbers with dots. Type it like this: 192.168.1.1'],
+  PUBLIC_ADDRESS: ['We can’t use that address.', 'It is not inside your home network. Your password could go to a stranger. Use an address that starts with 192.168, 10, or 172.'],
+  ROUTER_NOT_FOUND: ['We couldn’t find a router.', 'Check that this computer is on your home WiFi, then try again. Or type the address.'],
+  NOT_LOGGED_IN: ['Please sign in again.', 'The router signed you out to keep it safe.'],
+  MAC_FILTER_OFF: ['You can’t stop devices yet.', 'This feature is turned off in your router.'],
+  MAC_FILTER_WHITELIST: ['Please don’t stop devices yet.', 'Your router is set to WhiteList. This mode can lock everyone out. Open the router page and change it to BlackList.'],
+  OWN_COMPUTER: ['You can’t stop this computer.', 'You would lose the connection to your router. Choose a different device.'],
+  NOT_SAVED: ['That didn’t work.', 'The router did not save the change. Try again. If it fails twice, restart the router.'],
+  BAD_WEBSITE: ['That doesn’t look like a website.', 'A website name has a dot in it. Type it like this: roblox.com'],
+  WEBSITE_NOT_SAVED: ['We couldn’t stop that website.', 'Your router’s list may be full. Remove a website you don’t need, then try again.'],
+  SAVE_FAILED: ['We couldn’t save that.', 'This computer did not let the app save it. Try again.'],
+  BAD_FILE: ['We couldn’t open that file.', 'It is not a file saved by YFi Control. Choose a different file.'],
+};
+const explain = (e) => ERRORS[e.code] || ['Something did not work.', 'Try again. If you ask someone for help, show them the technical details.'];
+
+async function api(path, data) {
+  let r;
+  try {
+    r = await fetch(path, data === undefined ? {} : {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-App': 'yfi-control' },
+      body: JSON.stringify(data),
+    });
+  } catch (e) { throw Object.assign(new Error(e.message), { code: 'APP_DOWN' }); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    if (j.code === 'NOT_LOGGED_IN') showSignin('NOT_LOGGED_IN');
+    throw Object.assign(new Error(j.error || 'Request failed'), { code: j.code });
+  }
+  return j;
+}
+
+// ---------- toast + dialog ----------
+let toastTimer;
+function toast(msg, undo) {
+  const t = $('#toast');
+  t.className = '';
+  t.setAttribute('role', 'status');
+  t.innerHTML = `<span class="msg">${esc(msg)}</span>${undo ? '<button class="link" data-t="undo">Undo</button>' : ''}<button class="link" data-t="close">Close</button>`;
+  t.hidden = false;
+  t.onclick = (ev) => {
+    const a = ev.target.closest('[data-t]')?.dataset.t;
+    if (!a) return;
+    hideToast();
+    if (a === 'undo') undo();
+  };
+  clearTimeout(toastTimer);
+  const arm = () => { toastTimer = setTimeout(hideToast, 8000); };
+  t.onmouseenter = t.onfocusin = () => clearTimeout(toastTimer);
+  t.onmouseleave = t.onfocusout = () => { clearTimeout(toastTimer); arm(); };
+  arm();
+}
+function hideToast() { clearTimeout(toastTimer); $('#toast').hidden = true; }
+function toastError(e, title) {
+  if (e.code === 'NOT_LOGGED_IN') return;
+  const [what, todo] = explain(e);
+  const t = $('#toast');
+  clearTimeout(toastTimer);
+  t.onmouseenter = t.onmouseleave = t.onfocusin = t.onfocusout = null;
+  t.className = 'error';
+  t.setAttribute('role', 'alert');
+  t.innerHTML = `<div class="msg"><strong>${esc(title || what)}</strong> ${esc(todo)}<details><summary>Technical details</summary>${esc(e.message)}</details></div><button class="link" data-t="close">Close</button>`;
+  t.hidden = false;
+  t.onclick = (ev) => { if (ev.target.closest('[data-t]')) hideToast(); };
+}
+
+// Opens the shared dialog. Resolves with the value of the clicked button, or null.
+function ask(title, bodyHtml, buttons) {
+  const d = $('#dlg');
+  if (d.open) return Promise.resolve(null);
+  const from = document.activeElement;
+  $('#dlgTitle').textContent = title;
+  $('#dlgBody').innerHTML = bodyHtml;
+  $('#dlgActions').innerHTML = buttons.map((b, i) => `<button class="btn ${b.kind || ''}" data-i="${i}">${esc(b.label)}</button>`).join('');
+  return new Promise((resolve) => {
+    let value = null;
+    $('#dlgActions').onclick = (ev) => {
+      const b = ev.target.closest('[data-i]');
+      if (b) { value = buttons[b.dataset.i].value; d.close(); }
+    };
+    const onClose = () => {
+      if (d.open) return; // a late close event from the previous dialog
+      d.removeEventListener('close', onClose);
+      from?.focus?.();
+      resolve(value);
+    };
+    d.addEventListener('close', onClose);
+    d.showModal();
+    $('#dlgActions button').focus(); // the first button is always the safe one
+  });
+}
+const confirmAsk = (title, text, label, kind = 'primary') =>
+  ask(title, `<p>${esc(text)}</p>`, [{ label: 'Cancel', value: false }, { label, kind, value: true }]);
+
+// ---------- settings ----------
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+function applySettings() {
+  document.documentElement.dataset.text = S.textSize;
+  document.documentElement.dataset.theme = S.colorMode === 'system' ? (darkQuery.matches ? 'dark' : 'light') : S.colorMode;
+  for (const el of $$('[data-setting]')) {
+    const v = S[el.dataset.setting];
+    if (el.matches('.toggle')) {
+      el.setAttribute('aria-checked', String(!!v));
+      el.innerHTML = `<span class="track">${v ? 'On' : 'Off'}</span><span class="knob"></span>`;
+    } else el.value = String(v);
+  }
+  const dark = document.documentElement.dataset.theme === 'dark';
+  for (const el of $$('[data-theme-switch]')) {
+    el.setAttribute('aria-checked', String(dark));
+    el.innerHTML = `<span class="track">${dark ? 'On' : 'Off'}</span><span class="knob"></span>`;
+  }
+  schedule();
+}
+darkQuery.addEventListener('change', applySettings);
+async function saveSetting(key, value) {
+  try { S = await api('/api/settings', { [key]: value }); } catch (e) { toastError(e); }
+  applySettings();
+  renderDevices();
+}
+document.addEventListener('change', (ev) => {
+  const el = ev.target.closest('select[data-setting]');
+  if (el) saveSetting(el.dataset.setting, el.dataset.setting === 'refreshSeconds' ? Number(el.value) : el.value);
+});
+
+let pollTimer;
+function schedule() {
+  clearInterval(pollTimer);
+  if (S.refreshSeconds) pollTimer = setInterval(() => {
+    if (!$('#appView').hidden && view === 'devices' && !document.hidden && !busy.size) loadDevices();
+  }, S.refreshSeconds * 1000);
+}
+
+// ---------- router address ----------
+function setAddress(a) {
+  address = a;
+  $('#addrText').textContent = a;
+  $('#settingsAddr').textContent = a;
+  $$('[data-portal]').forEach((l) => { l.href = `http://${a}/`; });
+}
+
+function addressEditor(root, onSaved) {
+  root.innerHTML = `
+    <div class="stack" style="gap:8px">
+      <label class="field"><span style="font-weight:600">Router address</span>
+        <input class="input" data-a="input" value="${esc(address)}" inputmode="decimal"></label>
+      <div class="row"><span class="muted">Common:</span>
+        ${['192.168.1.1', '192.168.0.1', '192.168.100.1'].map((a) => `<button type="button" class="link" data-a="chip">${a}</button>`).join('')}</div>
+      <div class="row">
+        <button type="button" class="btn" data-a="find">Find it for me</button>
+        <button type="button" class="btn" data-a="test">Test</button>
+        <button type="button" class="btn" data-a="save">Save</button>
+      </div>
+      <div data-a="result" role="status" hidden></div>
+    </div>`;
+  const input = $('[data-a=input]', root), out = $('[data-a=result]', root);
+  const show = (kind, text) => { out.className = `notice ${kind}`; out.textContent = text; out.hidden = false; };
+  const describe = (r) => !r.reachable ? show('bad', `Nothing answered at ${r.address}. Check the numbers.`)
+    : r.supported ? show('ok', 'We found a router at this address. Click Save to use it.')
+    : show('', `Something answered at ${r.address}, but it doesn’t look like a TETCO router. This app may not work with it.`);
+  root.onclick = async (ev) => {
+    const b = ev.target.closest('button[data-a]');
+    if (!b) return;
+    const a = b.dataset.a;
+    if (a === 'chip') { input.value = b.textContent; out.hidden = true; return; }
+    b.disabled = true;
+    try {
+      if (a === 'find') {
+        show('', 'Looking for your router…');
+        const r = await api('/api/router/find', {});
+        input.value = r.address;
+        describe(r);
+      } else if (a === 'test') {
+        show('', 'Checking…');
+        describe(await api('/api/router/test', { address: input.value }));
+      } else {
+        const r = await api('/api/router/address', { address: input.value });
+        setAddress(r.address);
+        toast('Router address saved.');
+        onSaved();
+      }
+    } catch (e) { show('bad', explain(e).join(' ')); }
+    b.disabled = false;
+  };
+  input.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); $('[data-a=save]', root).click(); } };
+  input.focus();
+}
+
+function toggleAddressEditor(open) {
+  const ed = $('#addrEditor');
+  ed.hidden = !open;
+  $('#addrChange').textContent = open ? 'Cancel' : 'Change';
+  $('#addrChange').setAttribute('aria-expanded', String(open));
+  if (open) addressEditor(ed, () => { toggleAddressEditor(false); boot(); });
+  else ed.innerHTML = '';
+}
+$('#addrChange').onclick = () => toggleAddressEditor($('#addrEditor').hidden);
+
+// ---------- sign in ----------
+function showSignin(code) {
+  $('#appView').hidden = true;
+  $('#signinView').hidden = false;
+  closeDetails();
+  if ($('#dlg').open) $('#dlg').close();
+  const n = $('#signinNotice');
+  n.hidden = !code;
+  if (code) {
+    const [what, todo] = explain({ code });
+    n.className = 'notice';
+    n.innerHTML = `<strong>${esc(what)}</strong>${esc(todo)}`;
+  }
+}
+
+$('#showPass').onclick = () => {
+  const p = $('#passInput'), show = p.type === 'password';
+  p.type = show ? 'text' : 'password';
+  $('#showPass').textContent = show ? 'Hide' : 'Show';
+};
+
+$('#signinForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  const btn = $('#signinBtn'), n = $('#signinNotice');
+  btn.disabled = true; btn.textContent = 'Signing in…'; n.hidden = true;
+  try {
+    await api('/api/login', { username: $('#userInput').value, password: $('#passInput').value });
+    $('#passInput').value = '';
+    enterApp();
+  } catch (e) {
+    const [what, todo] = explain(e);
+    n.className = 'notice bad';
+    n.innerHTML = `<strong>${esc(what)}</strong>${esc(todo)}`;
+    n.hidden = false;
+  }
+  btn.disabled = false; btn.textContent = 'Sign in';
+};
+
+async function enterApp() {
+  $('#signinView').hidden = true;
+  $('#appView').hidden = false;
+  loaded = false; groups = []; sites = null;
+  go('devices');
+  if (!S.welcomed) welcome();
+}
+
+async function welcome() {
+  const steps = [
+    ['This is who is using your WiFi.', '<p>Each phone, laptop, or TV shows here.</p>'],
+    ['This switch gives or stops the internet.', `
+      <div class="row"><span class="toggle" aria-checked="true" aria-hidden="true" style="cursor:default"><span class="track">On</span><span class="knob"></span></span><span>can use the internet</span></div>
+      <div class="row"><span class="toggle" aria-checked="false" aria-hidden="true" style="cursor:default"><span class="track">Off</span><span class="knob"></span></span><span>cannot use the internet</span></div>
+      <p>We always ask you before you turn a device off.</p>`],
+    ['Give your devices names you know.', '<p>A name like <strong>realme-C21-Y</strong> can become <strong>Mama’s phone</strong>.</p><p>Click a device, then click Rename.</p>'],
+  ];
+  for (let i = 0; i < steps.length; i++) {
+    const last = i === steps.length - 1;
+    const r = await ask(steps[i][0], `<p class="muted">Step ${i + 1} of 3</p>${steps[i][1]}`,
+      [{ label: 'Skip', value: 'skip' }, { label: last ? 'Start' : 'Next', kind: 'primary', value: 'next' }]);
+    if (r !== 'next') break;
+  }
+  if (!$('#appView').hidden) saveSetting('welcomed', true);
+}
+
+$('#signOut').onclick = async () => {
+  if (!(await confirmAsk('Sign out?', 'You will need your router password to come back in.', 'Sign out'))) return;
+  await api('/api/logout', {}).catch(() => {});
+  showSignin();
+};
+
+// ---------- navigation ----------
+function go(v) {
+  view = v;
+  closeDetails();
+  $$('.nav[data-view]').forEach((b) => b.dataset.view === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  $$('[data-panel]').forEach((s) => { s.hidden = s.dataset.panel !== v; });
+  if (v === 'devices') { renderDevices(); loadDevices(); }
+  if (v === 'websites') { renderSites(); loadSites(); }
+  if (v === 'help') loadWifiNames();
+}
+document.addEventListener('click', (ev) => {
+  const nav = ev.target.closest('[data-view], [data-go]');
+  if (nav) go(nav.dataset.view || nav.dataset.go);
+});
+
+// ---------- devices: data ----------
+// Phones often have one Device ID per WiFi band, with the same name on both. Those are
+// joined into one device, also when both look online: the router keeps listing a phone on
+// the old band for a while after it switches. Names that many different phones share are
+// never joined, and neither are two entries that are online on the same band.
+const COMMON_NAME = /^(iphone|ipad|macbook([- ]?(air|pro))?|android([-_][0-9a-f]+)?|galaxy.*|unknown|localhost|phone|laptop|\*|-)$/i;
+const realHost = (d) => { const h = (d.hostname || '').trim(); return /^(unknown|localhost|\*|-)?$/i.test(h) ? '' : h; };
+
+function buildGroups(list) {
+  const onlinePerBand = {}, sameBand = new Set();
+  for (const d of list) {
+    const h = realHost(d).toLowerCase();
+    if (!h || !d.online || d.split) continue;
+    const k = h + '|' + (d.wifi?.band || '');
+    if ((onlinePerBand[k] = (onlinePerBand[k] || 0) + 1) > 1) sameBand.add(h);
+  }
+  const map = new Map();
+  for (const d of list) {
+    const nick = (d.nickname || '').trim().toLowerCase();
+    const host = realHost(d).toLowerCase();
+    let key = 'mac:' + d.mac;
+    if (!d.split && nick) key = 'nick:' + nick;
+    else if (!d.split && host && !COMMON_NAME.test(host) && !sameBand.has(host)) key = 'host:' + host;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(d);
+  }
+  return [...map.values()].map((entries) => {
+    entries.sort((a, b) => (!!b.online - !!a.online) || (!!b.blocked - !!a.blocked) || a.mac.localeCompare(b.mac));
+    const p = entries[0];
+    const host = entries.map(realHost).find(Boolean) || '';
+    const name = p.nickname || host || 'Unknown device';
+    // Only `blocked` counts: a rule in the router's list does nothing while its filter is off.
+    const stopped = entries.filter((e) => e.blocked).length;
+    const self = entries.some((e) => e.isThisComputer);
+    return {
+      entries, p, name, host, self,
+      macs: entries.map((e) => e.mac),
+      unknown: !p.nickname && !host,
+      type: entries.map((e) => e.type).find(Boolean) || guessType(`${p.nickname} ${host}`, self),
+      online: entries.some((e) => e.online),
+      state: stopped === entries.length ? 'stopped' : stopped ? 'partial' : entries.some((e) => e.online) ? 'online' : 'idle',
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+function guessType(s, self) {
+  s = s.toLowerCase();
+  if (/\btv\b|bravia|roku|chromecast|smart-?tv|television/.test(s)) return 'tv';
+  if (/ipad|tablet|\btab\b/.test(s)) return 'tablet';
+  if (/laptop|desktop|macbook|\bpc\b|thinkpad|computer/.test(s)) return 'laptop';
+  if (/phone|android|galaxy|realme|redmi|infinix|oppo|vivo|tecno|huawei|poco|pixel/.test(s)) return 'phone';
+  return self ? 'laptop' : 'unknown';
+}
+const TYPE_WORD = { phone: 'phone', laptop: 'laptop', tv: 'TV', tablet: 'tablet', unknown: 'device' };
+
+async function loadDevices() {
+  const btn = $('#refreshBtn');
+  btn.disabled = true; if (loaded) btn.textContent = 'Checking…';
+  try {
+    const r = await api('/api/devices');
+    groups = buildGroups(r.devices);
+    filter = r.filter;
+    loaded = true; loadError = null;
+    if (S.warnNew && r.newMacs.length) {
+      const n = $('#newNotice');
+      n.className = 'notice';
+      n.textContent = r.newMacs.length === 1 ? 'A device you have never seen just joined your WiFi.' : `${r.newMacs.length} devices you have never seen just joined your WiFi.`;
+      n.hidden = false;
+    }
+  } catch (e) {
+    loadError = e;
+  }
+  btn.disabled = false; btn.textContent = loadError ? 'Try again' : 'Refresh';
+  renderDevices();
+}
+$('#refreshBtn').onclick = () => { $('#newNotice').hidden = true; loadDevices(); };
+$('#search').oninput = () => renderDevices();
+
+// ---------- devices: rendering ----------
+const BADGE = {
+  online: ['ok', 'check', 'Using WiFi now'],
+  stopped: ['stop', 'ban', 'Internet stopped'],
+  idle: ['idle', 'minus', 'Not connected'],
+};
+function badge(g) {
+  if (g.state === 'partial') return `<span class="badge warn">${icon('alert')}This ${TYPE_WORD[g.type]} can still use the internet.</span>`;
+  const [cls, ic, word] = BADGE[g.state];
+  return `<span class="badge ${cls}">${icon(ic)}${word}</span>`;
+}
+function control(g) {
+  const isBusy = g.macs.some((m) => busy.has(m));
+  if (g.self && g.state !== 'stopped' && g.state !== 'partial') return '<span class="always">Always on</span>';
+  if (g.state === 'partial') return `<button class="btn primary" data-fix="${g.p.mac}" ${isBusy ? 'disabled' : ''}>${isBusy ? 'Fixing…' : 'Fix it'}</button>`;
+  const on = g.state !== 'stopped';
+  return `<button class="toggle" role="switch" aria-checked="${on}" aria-busy="${isBusy}" aria-label="Internet for ${esc(g.name)}" data-switch="${g.p.mac}"><span class="track">${on ? 'On' : 'Off'}</span><span class="knob"></span></button>`;
+}
+
+function summaryText() {
+  if (loadError) return 'We can’t check your WiFi right now.';
+  if (!loaded) return 'Looking for your devices…';
+  const partial = groups.find((g) => g.state === 'partial');
+  if (partial) return `${partial.name} can still use the internet. Please check it.`;
+  const online = groups.filter((g) => g.state === 'online');
+  if (!online.length) return 'No devices are using your WiFi now.';
+  const head = `${plural(online.length, 'device is', 'devices are')} using your WiFi.`;
+  const unknown = online.filter((g) => g.unknown).length;
+  if (unknown) return `${head} ${plural(unknown, 'device has', 'devices have')} no name yet.`;
+  return `${head} Everything looks normal.`;
+}
+
+function renderDevices() {
+  if (view !== 'devices') return;
+  $('#summary').textContent = summaryText();
+  const slow = groups.filter((g) => g.online).length;
+  if (loaded) $('#slowCount').textContent = `${plural(slow, 'device is', 'devices are')} using your WiFi now.`;
+
+  const setup = $('#setupNotice');
+  setup.hidden = !loaded || loadError || (filter.enabled && !filter.whitelist);
+  if (!setup.hidden) {
+    const [what, todo] = explain({ code: filter.enabled ? 'MAC_FILTER_WHITELIST' : 'MAC_FILTER_OFF' });
+    setup.className = 'notice';
+    setup.innerHTML = `<strong>${esc(what)}</strong>${esc(todo)}<div class="row" style="margin-top:8px"><button class="btn" data-action="setup">${filter.enabled ? 'Show me how' : 'Set it up'}</button></div>`;
+  }
+
+  const visible = groups.filter((g) => S.showOffline || g.state !== 'idle');
+  const counts = { all: visible.length, online: visible.filter((g) => g.online && g.state !== 'stopped').length, stopped: visible.filter((g) => g.state === 'stopped').length };
+  const tabs = [['all', 'All'], ['online', 'Using WiFi now'], ['stopped', 'Stopped']];
+  const focused = document.activeElement;
+  const focusKey = ['data-switch', 'data-fix', 'data-open', 'data-filter'].map((a) => focused?.hasAttribute?.(a) ? `[${a}="${focused.getAttribute(a)}"]` : '').find(Boolean);
+
+  $('#filters').innerHTML = tabs.map(([k, label]) => `<button class="btn" data-filter="${k}" aria-pressed="${k === filterMode}" aria-label="${label}, ${plural(counts[k], 'device', 'devices')}">${label} ${loaded ? counts[k] : ''}</button>`).join('');
+
+  const list = $('#deviceList');
+  const q = $('#search').value.trim().toLowerCase();
+  let shown = visible
+    .filter((g) => filterMode === 'all' || (filterMode === 'online' ? g.online && g.state !== 'stopped' : g.state === 'stopped'))
+    .filter((g) => !q || [g.name, ...g.entries.flatMap((d) => [d.hostname, d.ip, d.mac])].some((x) => String(x || '').toLowerCase().includes(q)));
+
+  if (loadError && !loaded) {
+    const [what, todo] = explain(loadError);
+    list.innerHTML = `<div class="empty"><div class="notice"><strong>${esc(what)}</strong>${esc(todo)}</div><details><summary>Technical details</summary>${esc(loadError.message)}</details></div>`;
+  } else if (!loaded) {
+    list.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>';
+  } else if (!shown.length) {
+    list.innerHTML = q ? `<div class="empty"><p>No device is named “${esc($('#search').value.trim())}”. Check the spelling.</p><button class="btn" data-clear>Clear search</button></div>`
+      : filterMode === 'stopped' ? '<div class="empty"><p>Everyone can use the internet now.</p><button class="btn" data-clear>Show all devices</button></div>'
+      : '<div class="empty"><p>No devices are using your WiFi now. When a phone or laptop connects, it will show here.</p></div>';
+  } else {
+    const sections = [['partial', 'Needs attention'], ['online', 'Using WiFi now'], ['stopped', 'Stopped'], ['idle', 'Not connected']];
+    list.innerHTML = sections.map(([state, title]) => {
+      const rows = shown.filter((g) => g.state === state);
+      if (!rows.length) return '';
+      return `<div class="group"><h2>${title}</h2><ul class="card">${rows.map((g) => `
+        <li class="dev">
+          <button class="dev-open" data-open="${g.p.mac}">
+            <span class="tile">${icon(g.type)}</span>
+            <span class="dev-text">
+              <span class="dev-name">${esc(g.self && g.name === 'Unknown device' ? 'This computer' : g.name)}</span>
+              ${badge(g)}
+              ${g.self ? '<span class="muted">This computer. You are using it now.</span>' : ''}
+              ${S.showTech ? `<span class="tech">${g.entries.map((e) => esc([e.ip, e.mac].filter(Boolean).join('  ·  '))).join('<br>')}</span>` : ''}
+            </span>
+          </button>
+          <span class="dev-side">
+            ${g.unknown && !g.self && g.state !== 'partial' ? `<button class="btn" data-who="${g.p.mac}">Who is this?</button>` : ''}
+            ${control(g)}
+          </span>
+        </li>`).join('')}</ul></div>`;
+    }).join('');
+  }
+  if (focusKey) $(focusKey)?.focus();
+  renderDetails();
+}
+
+// ---------- devices: actions ----------
+const findGroup = (mac) => groups.find((g) => g.macs.includes(mac));
+
+async function change(path, macs, done, undo, failTitle) {
+  macs.forEach((m) => busy.add(m));
+  hideToast();
+  renderDevices();
+  try {
+    await api(path, { macs });
+  } catch (e) {
+    macs.forEach((m) => busy.delete(m));
+    toastError(e, failTitle);
+    await loadDevices();
+    return;
+  }
+  // The switch moves only after the router has been read again.
+  await loadDevices();
+  macs.forEach((m) => busy.delete(m));
+  renderDevices();
+  if (!loadError) toast(done, undo);
+}
+const stopMacs = (g) => g.entries.filter((e) => !e.blocked).map((e) => e.mac);
+function stopNow(g) {
+  const macs = stopMacs(g), name = g.name;
+  change('/api/block', macs, `${name} can’t use the internet now.`,
+    () => change('/api/unblock', macs, `${name} can use the internet now.`), `We couldn’t stop ${name}.`);
+}
+function allowNow(g) {
+  const macs = g.entries.filter((e) => e.blocked).map((e) => e.mac), name = g.name;
+  change('/api/unblock', macs, `${name} can use the internet now.`,
+    () => change('/api/block', macs, `${name} can’t use the internet now.`), `We couldn’t allow ${name}.`);
+}
+
+async function flip(g) {
+  if (!g || g.macs.some((m) => busy.has(m))) return;
+  if (!filter.enabled || filter.whitelist) return showSetup();
+  if (g.state === 'stopped') {
+    if (await confirmAsk(`Let ${g.name} use the internet again?`, `${g.name} will be able to open websites and apps on your WiFi.`, 'Allow internet')) allowNow(g);
+  } else {
+    if (g.self) return toastError({ code: 'OWN_COMPUTER', message: 'This device is the computer running YFi Control.' });
+    if (await confirmAsk(`Stop the internet for ${g.name}?`, `${g.name} won’t be able to open websites or apps on your WiFi. You can turn it back on any time.`, 'Stop internet', 'danger')) stopNow(g);
+  }
+}
+
+async function showSetup() {
+  if (filter.enabled && filter.whitelist) {
+    return ask('Please don’t stop devices yet', `
+      <p>Your router is set to <strong>WhiteList</strong>. This mode can lock everyone out of your WiFi.</p>
+      <p>Ask someone who knows your router to help you change it to <strong>BlackList</strong>.</p>
+      <p><a class="btn" href="http://${esc(address)}/" target="_blank" rel="noopener">Open router page</a></p>`,
+      [{ label: 'Close', value: null }]);
+  }
+  const r = await ask('One more step before you can stop devices', `
+    <p>Your router has this feature turned off. You only do this once.</p>
+    <ol>
+      <li>Click <strong>Open router page</strong> and sign in.</li>
+      <li>Click <strong>Security</strong>, then <strong>MAC Filtering</strong>.</li>
+      <li>Choose <strong>Enable</strong>.</li>
+      <li>Choose <strong>BlackList</strong>.</li>
+      <li>Click <strong>Apply Changes</strong>.</li>
+      <li>Come back here and click <strong>Check again</strong>.</li>
+    </ol>
+    <div class="notice bad"><strong>Do not choose WhiteList.</strong>WhiteList can lock everyone out of your WiFi.</div>
+    <p><a class="btn" href="http://${esc(address)}/" target="_blank" rel="noopener">Open router page</a></p>`,
+    [{ label: 'Not now', value: null }, { label: 'Check again', kind: 'primary', value: 'check' }]);
+  if (r === 'check') {
+    await loadDevices();
+    if (filter.enabled && !filter.whitelist) toast('All set. You can stop devices now.');
+    else if (!loadError) toastError({ code: filter.enabled ? 'MAC_FILTER_WHITELIST' : 'MAC_FILTER_OFF', message: 'The router still reports the feature as not ready.' });
+  }
+}
+
+async function whoIs(g) {
+  const r = await ask('Do you know this device?',
+    '<p>Turn off the WiFi on your own phone, wait 30 seconds, and click Refresh. If this device changes to “Not connected”, it is your phone.</p>',
+    [{ label: 'Decide later', value: null }, { label: 'I don’t know it, stop its internet', value: 'stop' }, { label: 'I know it, give it a name', kind: 'primary', value: 'name' }]);
+  if (r === 'name') { openDetails(g.p.mac); startRename(); }
+  if (r === 'stop') { const fresh = findGroup(g.p.mac); if (fresh?.state === 'stopped') return; flip(fresh); }
+}
+
+$('[data-panel=devices]').addEventListener('click', (ev) => {
+  const t = ev.target.closest('button');
+  if (!t) return;
+  const d = t.dataset;
+  if (d.filter) { filterMode = d.filter; renderDevices(); }
+  else if ('clear' in d) { filterMode = 'all'; $('#search').value = ''; renderDevices(); }
+  else if (d.open) openDetails(d.open);
+  else if (d.switch) flip(findGroup(d.switch));
+  else if (d.fix) {
+    const g = findGroup(d.fix);
+    if (!filter.enabled || filter.whitelist) return showSetup();
+    if (g.self) { allowNow(g); return; }
+    stopNow(g);
+  }
+  else if (d.who) whoIs(findGroup(d.who));
+});
+
+// ---------- device details ----------
+let opener = null;
+$('#scrim').onclick = () => { closeDetails(); $(`[data-open="${opener}"]`)?.focus(); };
+function openDetails(mac) {
+  opener = mac; selected = mac; renaming = false;
+  renderDetails();
+  $('#details [data-d=close]')?.focus();
+}
+function closeDetails() {
+  selected = null; renaming = false;
+  $('#details').hidden = true;
+}
+
+function signalHtml(rssi) {
+  const [lvl, word] = rssi >= -60 ? [4, 'Strong'] : rssi >= -72 ? [3, 'Okay'] : [1, 'Weak'];
+  return `<span class="bars" aria-hidden="true">${[6, 9, 12, 16].map((h, i) => `<i style="height:${h}px" class="${i < lvl ? 'on' : ''}"></i>`).join('')}</span>${word}`;
+}
+
+function renderDetails() {
+  const panel = $('#details');
+  if (!selected) { panel.hidden = true; return; }
+  if (renaming && !panel.hidden) return; // don't wipe what the user is typing
+  const g = findGroup(selected);
+  if (!g) return closeDetails();
+  const wasOpen = $('details', panel)?.open;
+  const focused = panel.contains(document.activeElement) ? document.activeElement.dataset.d || (document.activeElement.dataset.switch ? 'switch' : null) : null;
+  const w = g.p.wifi, word = TYPE_WORD[g.type];
+  const speed = w ? (parseFloat(w.rate) >= 150 ? 'Fast' : parseFloat(w.rate) >= 50 ? 'Okay' : 'Slow') : null;
+  const explainState = g.state === 'partial' ? `You stopped this ${word}, but it can still use the internet. Click Fix it.`
+    : g.state === 'stopped' ? `This ${word} can’t use the internet on your WiFi.`
+    : g.self ? 'This is the computer you are using now. It always has internet.'
+    : `This ${word} can use the internet on your WiFi.`;
+  panel.innerHTML = `
+    <div><button class="btn" data-d="close">Close</button></div>
+    <span class="tile">${icon(g.type)}</span>
+    <div class="between"><span class="dev-name">${esc(g.name)}</span><button class="btn" data-d="rename">Rename</button></div>
+    <div>${badge(g)}</div>
+    <section>
+      <div class="between"><strong>Internet</strong>${control(g)}</div>
+      <p class="muted">${esc(explainState)}</p>
+    </section>
+    ${w ? `<section><div class="between"><span>Signal</span><span style="display:flex;align-items:center">${signalHtml(w.rssi)}</span></div></section>` : ''}
+    <section>
+      <details ${wasOpen ? 'open' : ''}>
+        <summary>More details</summary>
+        <dl class="facts">
+          ${g.host ? `<dt>Original name</dt><dd>${esc(g.host)}</dd>` : ''}
+          <dt><label for="typeSelect">Type</label></dt>
+          <dd><select class="input" id="typeSelect" data-d="type">${[['phone', 'Phone'], ['laptop', 'Laptop'], ['tv', 'TV'], ['tablet', 'Tablet'], ['unknown', 'Other']].map(([v, l]) => `<option value="${v}" ${v === g.type ? 'selected' : ''}>${l}</option>`).join('')}</select></dd>
+          ${g.entries.map((e) => `
+            ${e.ip ? `<dt>Network number</dt><dd>${esc(e.ip)}</dd>` : ''}
+            <dt>Device ID</dt><dd>${esc(e.mac)}<br><button class="link" data-d="copy" data-copy="${esc(e.mac)}">Copy</button></dd>`).join('')}
+          ${w ? `<dt>WiFi type</dt><dd>${w.band === '5 GHz' ? 'Faster speed' : 'Longer range'}</dd><dt>Connection</dt><dd>${speed}</dd>` : ''}
+        </dl>
+        ${g.entries.length > 1 && !g.self ? '<p style="margin-top:16px"><button class="btn" data-d="split">These are different devices</button></p>' : ''}
+      </details>
+    </section>`;
+  panel.hidden = false;
+  if (focused === 'switch') $('[data-switch]', panel)?.focus();
+  else if (focused) $(`[data-d="${focused}"]`, panel)?.focus();
+}
+
+function startRename() {
+  const g = findGroup(selected);
+  if (!g) return;
+  renaming = true;
+  const panel = $('#details');
+  panel.innerHTML = `
+    <form class="stack" novalidate>
+      <label class="field"><span style="font-weight:600">Name this ${TYPE_WORD[g.type]}</span>
+        <input class="input" maxlength="60" value="${esc(g.p.nickname || g.host)}"></label>
+      <div class="notice bad" role="alert" hidden></div>
+      <div><p class="muted">For example:</p>
+        <div class="row">${['Mama’s phone', 'Papa’s phone', 'Kuya’s laptop', 'Living room TV'].map((s) => `<button type="button" class="link" data-suggest>${s}</button>`).join('')}</div></div>
+      <div class="row"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary" type="submit">Save name</button></div>
+    </form>`;
+  const form = $('form', panel), input = $('input', form), err = $('.notice', form);
+  input.focus(); input.select();
+  const leave = () => { renaming = false; renderDetails(); $('[data-d=rename]', panel)?.focus(); };
+  form.onclick = (ev) => {
+    if (ev.target.closest('[data-suggest]')) { input.value = ev.target.textContent; input.focus(); }
+    if (ev.target.closest('[data-cancel]')) { ev.stopPropagation(); leave(); }
+  };
+  form.onsubmit = async (ev) => {
+    ev.preventDefault();
+    const name = input.value.trim();
+    // Devices that share a name are shown as one device, so a name can only be used once.
+    if (name && groups.some((o) => o !== findGroup(selected) && o.name.toLowerCase() === name.toLowerCase())) {
+      err.textContent = 'Another device already has this name. Choose a different name, like “Jun’s phone”.';
+      err.hidden = false;
+      return;
+    }
+    const macs = g.macs, before = g.p.nickname || '';
+    const save = async (value) => {
+      await api('/api/name', { macs, name: value });
+      await loadDevices();
+    };
+    try {
+      await save(name);
+      leave();
+      toast(name ? `Saved. This device is now called ${name}.` : 'Name removed.', () => save(before).catch(toastError));
+    } catch (e) { toastError(e); }
+  };
+}
+
+$('#details').addEventListener('click', async (ev) => {
+  const t = ev.target.closest('button');
+  if (!t || renaming) return;
+  const g = findGroup(selected), a = t.dataset.d;
+  if (a === 'close') { closeDetails(); $(`[data-open="${opener}"]`)?.focus(); }
+  else if (a === 'rename') startRename();
+  else if (a === 'copy') {
+    try { await navigator.clipboard.writeText(t.dataset.copy); toast('Copied.'); } catch (e) { toastError(e); }
+  }
+  else if (a === 'split') {
+    if (!(await confirmAsk('Show these as different devices?', 'Each one will get its own name and its own Internet switch. Do this if the app joined two different phones by mistake.', 'Show separately'))) return;
+    try {
+      await api('/api/name', { macs: g.macs, name: '' });
+      await api('/api/split', { macs: g.macs, split: true });
+      closeDetails();
+      await loadDevices();
+    } catch (e) { toastError(e); }
+  }
+  else if (t.dataset.switch) flip(g);
+  else if (t.dataset.fix) { if (g.self) allowNow(g); else if (!filter.enabled || filter.whitelist) showSetup(); else stopNow(g); }
+});
+$('#details').addEventListener('change', async (ev) => {
+  if (ev.target.dataset.d !== 'type') return;
+  try {
+    await api('/api/type', { macs: findGroup(selected).macs, type: ev.target.value });
+    await loadDevices();
+  } catch (e) { toastError(e); }
+});
+
+// ---------- websites ----------
+const CATEGORIES = [
+  ['Social media', ['facebook.com', 'tiktok.com', 'instagram.com']],
+  ['Videos', ['youtube.com', 'netflix.com']],
+  ['Games', ['roblox.com', 'mobilelegends.com']],
+  ['Online gambling', ['bet365.com', '1xbet.com', 'stake.com']],
+];
+
+function cleanSite(input) {
+  const s = String(input).trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[/?#:].*$/, '').replace(/^www\./, '');
+  return /^([a-z0-9-]+\.)+[a-z]{2,}$/.test(s) && s.length < 100 ? s : null;
+}
+
+function renderSites() {
+  $('#categories').innerHTML = CATEGORIES.map(([name, list], i) => {
+    const on = !!sites && list.every((u) => sites.includes(u));
+    // Same meaning as a device switch: On = allowed, Off = stopped.
+    return `<div class="item"><div><b>${name}</b><span class="muted">${list.join(', ')}</span></div>
+      <button class="toggle" role="switch" aria-checked="${!on}" aria-busy="${!sites || sitesBusy}" aria-label="Allow ${name}" data-cat="${i}"><span class="track">${on ? 'Off' : 'On'}</span><span class="knob"></span></button></div>`;
+  }).join('');
+  $('#siteList').innerHTML = !sites ? '<p class="muted">Checking…</p>'
+    : sites.length ? `<div class="card list">${sites.map((u) => `<div class="item"><div>${esc(u)}</div><button class="btn" data-allow="${esc(u)}" aria-label="Allow ${esc(u)} again" ${sitesBusy ? 'disabled' : ''}>Remove</button></div>`).join('')}</div>`
+    : '<p>No websites are stopped.</p>';
+  $('#siteForm button').disabled = !sites || sitesBusy;
+  $('#siteForm button').textContent = sitesBusy ? 'Saving…' : 'Stop website';
+}
+
+async function loadSites() {
+  try { sites = (await api('/api/urls')).urls; } catch (e) { toastError(e); }
+  renderSites();
+}
+
+async function changeSites(path, urls, done, undo) {
+  sitesBusy = true; hideToast(); renderSites();
+  try {
+    sites = (await api(path, { urls })).urls;
+    toast(done, undo);
+  } catch (e) {
+    toastError(e);
+    sites = await api('/api/urls').then((r) => r.urls, () => sites); // some may have been saved
+  }
+  sitesBusy = false; renderSites();
+}
+function stopSites(urls, label) {
+  changeSites('/api/urls/add', urls, `${label} is stopped.`, () => changeSites('/api/urls/remove', urls, `${label} is allowed again.`));
+}
+function allowSites(urls, label) {
+  changeSites('/api/urls/remove', urls, `${label} is allowed again.`, () => changeSites('/api/urls/add', urls, `${label} is stopped.`));
+}
+
+$('#siteForm').onsubmit = async (ev) => {
+  ev.preventDefault();
+  if (!sites || sitesBusy) return;
+  const site = cleanSite($('#siteInput').value);
+  if (!site) return toastError({ code: 'BAD_WEBSITE', message: `Typed: ${$('#siteInput').value}` });
+  if (sites.includes(site)) return toast(`${site} is already stopped.`);
+  if (!(await confirmAsk(`Stop ${site} for everyone?`, `No device on your WiFi will be able to open ${site}. That includes your own devices.`, 'Stop for everyone', 'danger'))) return;
+  $('#siteInput').value = '';
+  stopSites([site], site);
+};
+
+$('[data-panel=websites]').addEventListener('click', async (ev) => {
+  const t = ev.target.closest('button');
+  if (!t || sitesBusy) return;
+  if (t.dataset.allow) {
+    const u = t.dataset.allow;
+    if (await confirmAsk(`Allow ${u} again?`, `Every device on your WiFi will be able to open ${u}.`, 'Allow website')) allowSites([u], u);
+  } else if (t.dataset.cat) {
+    const [name, list] = CATEGORIES[t.dataset.cat];
+    if (list.every((u) => sites.includes(u))) {
+      if (await confirmAsk(`Allow ${name.toLowerCase()} again?`, `Every device on your WiFi will be able to open ${list.join(', ')}.`, 'Allow websites')) allowSites(list, name);
+    } else {
+      const missing = list.filter((u) => !sites.includes(u)); // Undo must not remove sites that were already stopped
+      if (await confirmAsk(`Stop all ${name.toLowerCase()} for everyone?`, `This stops ${list.join(', ')}. It affects every device, including yours.`, 'Stop for everyone', 'danger')) stopSites(missing, name);
+    }
+  }
+});
+
+// ---------- help + advanced ----------
+async function loadWifiNames() {
+  try {
+    const r = await api('/api/overview');
+    $('#wifiNames').innerHTML = r.wifi.map((w) => `<div class="item"><div><b>${esc(w.ssid)}</b><span class="muted">${w.band === '5 GHz' ? 'Faster speed' : 'Longer range'}</span></div><span class="muted">${w.enabled ? 'On' : 'Off'}, ${w.encrypted ? 'has a password' : 'no password'}</span></div>`).join('');
+  } catch (e) {
+    $('#wifiNames').innerHTML = `<div class="item muted">${esc(explain(e)[0])}</div>`;
+  }
+}
+
+const actions = {
+  setup: showSetup,
+  async reboot() {
+    if (!(await confirmAsk('Restart your router?', 'Everyone will lose the internet for about 2 minutes. It will come back by itself.', 'Restart router', 'danger'))) return;
+    try { await api('/api/reboot', {}); toast('Your router is restarting. Wait about 2 minutes.'); } catch (e) { toastError(e); }
+  },
+  async allowAll() {
+    if (!(await confirmAsk('Give internet back to everyone?', 'Every stopped device will be able to use the internet again.', 'Allow all devices', 'danger'))) return;
+    try { await api('/api/allow-all', {}); toast('Everyone can use the internet now.'); } catch (e) { toastError(e); }
+  },
+  async reset() {
+    if (!(await confirmAsk('Reset this app?', 'The app will forget your device names and settings. Your router will not change.', 'Reset app', 'danger'))) return;
+    try { await api('/api/reset', {}); hideToast(); await boot(); } catch (e) { toastError(e); }
+  },
+  address() {
+    const done = ask('Change the router address', '<div id="dlgAddr"></div>', [{ label: 'Close', value: null }]);
+    addressEditor($('#dlgAddr'), () => { $('#dlg').close(); boot(); });
+    return done;
+  },
+  async backup() {
+    try {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(await api('/api/backup'), null, 2)], { type: 'application/json' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: 'yfi-control-names.json' });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) { toastError(e); }
+  },
+  restore() { $('#restoreFile').click(); },
+  async info() {
+    try {
+      const r = await api('/api/overview');
+      const rows = Object.entries(r.device);
+      const got = await ask('Router information', `<dl class="facts">${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`,
+        [{ label: 'Close', value: null }, { label: 'Copy', kind: 'primary', value: 'copy' }]);
+      if (got === 'copy') { await navigator.clipboard.writeText(rows.map(([k, v]) => `${k}: ${v}`).join('\n')); toast('Copied.'); }
+    } catch (e) { toastError(e); }
+  },
+};
+document.addEventListener('click', (ev) => {
+  const a = ev.target.closest('[data-action]');
+  if (a) actions[a.dataset.action]();
+  const sw = ev.target.closest('.toggle[data-setting]');
+  if (sw) saveSetting(sw.dataset.setting, !S[sw.dataset.setting]);
+  if (ev.target.closest('[data-theme-switch]')) saveSetting('colorMode', document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+});
+
+$('#restoreFile').onchange = async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = '';
+  if (!file) return;
+  try {
+    let data;
+    try { data = JSON.parse(await file.text()); } catch (e) { throw Object.assign(e, { code: 'BAD_FILE' }); }
+    await api('/api/restore', data);
+    toast('Your device names are back.');
+  } catch (e) { toastError(e); }
+};
+
+// ---------- keyboard ----------
+document.addEventListener('keydown', (ev) => {
+  if ($('#appView').hidden || $('#dlg').open) return;
+  if (ev.key === 'Escape' && selected) {
+    if (renaming) { renaming = false; renderDetails(); }
+    else { closeDetails(); $(`[data-open="${opener}"]`)?.focus(); }
+  } else if (ev.key === 'F5') {
+    ev.preventDefault();
+    if (view === 'devices') loadDevices();
+  } else if (ev.ctrlKey && ev.key.toLowerCase() === 'f' && view === 'devices') {
+    ev.preventDefault();
+    $('#search').focus();
+  }
+});
+
+// ---------- start ----------
+async function boot() {
+  try { S = await api('/api/settings'); } catch { /* defaults */ }
+  applySettings();
+  try {
+    const s = await api('/api/status');
+    setAddress(s.address);
+    if (s.loggedIn) return enterApp();
+    showSignin(s.reachable ? null : (s.code || 'ROUTER_UNREACHABLE'));
+  } catch {
+    showSignin('ROUTER_UNREACHABLE');
+  }
+}
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+{
+  "name": "yfi-control-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android app for YFi Control. Reuses ../public/index.html and ../routers/.",
+  "scripts": {
+    "web": "node build-web.js",
+    "sync": "node build-web.js && cap sync android",
+    "apk": "node build-web.js && cap sync android && node build-apk.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "8.7.1",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.7.1",
+    "@capacitor/preferences": "8.0.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1"
+  }
+}

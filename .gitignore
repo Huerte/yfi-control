@@ -1,0 +1,10 @@
+node_modules/
+dist/
+data/
+
+
+# Android build output and signing keys
+android-app/www/
+*.apk
+*.keystore
+*.jks

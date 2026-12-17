@@ -1,0 +1,107 @@
+# Publish a GitHub release tagged like v1.2.3 and this attaches the Windows installer and the Android APK.
+# File names have no version in them, so the README's releases/latest/download/ links always work.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - run: npm ci
+
+      - name: Build installer
+        shell: bash
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [[ "$TAG" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::Tag must look like v1.2.3, got '$TAG'"; exit 1; }
+          npm version "${BASH_REMATCH[1]}" --no-git-tag-version --allow-same-version
+          npx electron-builder --win nsis --publish never -c.nsis.artifactName=YFi-Control-Setup.exe
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/YFi-Control-Setup.exe
+          if-no-files-found: error
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Android only installs an update over the old app if both are signed with the same key.
+      - name: Restore signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE" ]; then
+            echo "::error::Add the ANDROID_KEYSTORE_BASE64 secret first. See docs/DEVELOPMENT.md"
+            exit 1
+          fi
+          mkdir -p "$HOME/.android"
+          echo "$KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+
+      - name: Set version from the tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [[ "$TAG" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "::error::Tag must look like v1.2.3, got '$TAG'"; exit 1; }
+          code=$(( 10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]} ))
+          sed -i -E "s/versionCode [0-9]+/versionCode $code/; s/versionName \"[^\"]*\"/versionName \"${TAG#v}\"/" android-app/android/app/build.gradle
+
+      - name: Build APK
+        working-directory: android-app
+        run: |
+          npm ci
+          chmod +x android/gradlew
+          npm run apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: android-app/YFi-Control.apk
+          if-no-files-found: error
+
+  attach:
+    name: Attach to release
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: files
+          merge-multiple: true
+
+      - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$TAG" files/YFi-Control-Setup.exe files/YFi-Control.apk --clobber --repo "$GITHUB_REPOSITORY"
