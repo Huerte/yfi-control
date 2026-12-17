@@ -1,5 +1,8 @@
 {
   "appId": "com.yficontrol.hgu",
   "appName": "YFi Control",
-  "webDir": "www"
+  "webDir": "www",
+  "plugins": {
+    "SystemBars": { "insetsHandling": "disable" }
+  }
 }

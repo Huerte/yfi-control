@@ -12,7 +12,7 @@ html = html
   .replace(/\bthe computer you\b/g, 'the phone you').replace(/\banother computer\b/g, 'another phone')
   .replace(/\bClick\b/g, 'Tap').replace(/(?<![.'])\bclick\b(?!['(])/g, 'tap');
 swap("self ? 'laptop' : 'unknown'", "self ? 'phone' : 'unknown'");
-swap('content="width=device-width, initial-scale=1"', 'content="width=device-width, initial-scale=1, viewport-fit=cover"');
+swap('<button class="btn" id="refreshBtn">', '<button class="btn" id="refreshBtn" aria-label="Refresh">');
 swap('<html lang="en">', '<html lang="en" data-theme="light">');
 swap('</head>', '<link rel="stylesheet" href="mobile.css">\n</head>');
 swap('<script>\nconst $ =', '<script src="sources.js"></script>\n<script src="bridge.js"></script>\n<script>\nconst $ =');

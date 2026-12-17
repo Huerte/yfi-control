@@ -63,8 +63,8 @@ jobs:
             echo "::error::Add the ANDROID_KEYSTORE_BASE64 secret first. See docs/DEVELOPMENT.md"
             exit 1
           fi
-          mkdir -p "$HOME/.android"
-          echo "$KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          echo "YFI_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
       - name: Set version from the tag
         env:
@@ -80,6 +80,19 @@ jobs:
           npm ci
           chmod +x android/gradlew
           npm run apk
+
+      # SHA-256 of the certificate the published app is signed with. It is public, not a secret.
+      - name: Check the signing key
+        env:
+          EXPECTED: c7a665a176299d3e5db519cba3501da97122e6dacc58608f155659a6f8290ef4
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          actual=$("$apksigner" verify --print-certs android-app/YFi-Control.apk | sed -n 's/.*certificate SHA-256 digest: //p' | head -1)
+          if [ "$actual" != "$EXPECTED" ]; then
+            echo "::error::APK is signed with '$actual', expected '$EXPECTED'. Existing users could not update. Check the ANDROID_KEYSTORE_BASE64 secret."
+            exit 1
+          fi
+          echo "Signed with the right key."
 
       - uses: actions/upload-artifact@v4
         with:

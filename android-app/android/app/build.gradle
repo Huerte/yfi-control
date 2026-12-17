@@ -16,6 +16,14 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        debug {
+            // Set by the release workflow. Without it, Gradle looks for debug.keystore on its own
+            // and silently generates a new key if it looks in the wrong place.
+            def ks = System.getenv('YFI_KEYSTORE')
+            if (ks) storeFile file(ks)
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false

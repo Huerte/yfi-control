@@ -46,6 +46,8 @@ One time: give GitHub the key that signs the APK. This uses the key on your PC, 
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.android\debug.keystore")) | gh secret set ANDROID_KEYSTORE_BASE64
 ```
 
+The release workflow checks that the APK is signed with that key and stops before uploading anything if it isn't. If you ever change the key on purpose, update `EXPECTED` in `.github/workflows/release.yml`.
+
 Every time: publish a release with a tag like `v1.0.0`. GitHub Actions builds both apps and attaches `YFi-Control-Setup.exe` and `YFi-Control.apk` to it. Do not mark it as a pre-release, or the download links in the README will skip it.
 
 ## Features
