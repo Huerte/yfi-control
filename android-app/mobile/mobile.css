@@ -24,7 +24,31 @@ main { padding: 16px 16px 112px; }
 .dev { flex-wrap: wrap; gap: 0 8px; padding-right: 12px; }
 .dev-open { gap: 12px; padding-left: 12px; flex: 1 1 10rem; }
 .dev-side { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; padding: 4px 0 8px; }
-.item { flex-wrap: wrap; gap: 12px; }
+.item { flex-wrap: wrap; gap: 8px 12px; padding: 12px; }
+.item > div:first-child { flex: 1 1 0; min-width: 7rem; }
+.item > .toggle, .item > .btn { flex: none; margin-left: auto; }
+.item > .btn { max-width: 100%; }
+.item > b { flex: 1 1 6rem; }
+.item > select { flex: 1 1 100%; width: 100%; }
+.item > .row { flex: 1 1 100%; }
+.item > .row .btn { flex: 1 1 auto; }
+.item > .muted:last-child { flex: 0 1 auto; max-width: 45%; text-align: right; overflow-wrap: anywhere; }
+.card, .item, .dev, .details, main, .view { min-width: 0; }
+body { overflow-x: hidden; }
+img, svg, input, select, textarea { max-width: 100%; }
+.pw { flex-wrap: wrap; }
+.pw .input { flex: 1 1 10rem; min-width: 0; }
+.between { flex-wrap: wrap; }
+.facts { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }
+@media (max-width: 360px) {
+  main { padding: 12px 12px 112px; }
+  .summary p { font-size: 1.125rem; line-height: 1.5rem; }
+  .dev-open { padding-left: 8px; gap: 8px; }
+  .dev { padding-right: 8px; }
+  .nav { font-size: 0.6875rem; }
+  dialog { padding: 16px; }
+  dialog .actions .btn { flex: 1 1 auto; }
+}
 .theme-row .toggle { width: 64px; }
 [data-panel=websites] #siteForm { flex-wrap: wrap !important; }
 [data-panel=websites] #siteForm .btn { width: 100%; }
