@@ -56,6 +56,8 @@ Check your WiFi names, spot unknown devices, or restart the router without diggi
 1. Tap [Download for Android](https://github.com/Huerte/yfi-control/releases/latest/download/YFi-Control.apk) and open `YFi-Control.apk`.
 2. If your phone asks, allow **Install unknown apps**.
 
+Running from source, or a developer? Read [DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
 ## How to use it
 
 1. Connect to your home WiFi.
@@ -66,9 +68,10 @@ Check your WiFi names, spot unknown devices, or restart the router without diggi
 > The first time, turn on **Security > MAC Filtering > Enable > BlackList** in your router page. The app walks you through it.
 > **Never choose WhiteList.** It can lock everyone out.
 
+## License
+
+Distributed under the MIT License. See `LICENSE` for details.
+
 ---
 
-<p align="center">
-  Free and open source under <a href="LICENSE">MIT</a>.
-  Developer? Read <a href="docs/DEVELOPMENT.md">DEVELOPMENT.md</a>.
-</p>
+&copy; 2026 Huerte
