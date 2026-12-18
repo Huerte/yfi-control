@@ -240,13 +240,16 @@ const routes = {
 
   'GET /api/urls': () => router.urlFilter(),
   'POST /api/urls/add': async (b) => {
-    for (const url of Array.isArray(b.urls) ? b.urls : [b.url]) await router.addUrl(url);
+    await router.addUrls(Array.isArray(b.urls) ? b.urls : [b.url]);
     return router.urlFilter();
   },
   'POST /api/urls/remove': async (b) => {
-    for (const url of Array.isArray(b.urls) ? b.urls : [b.url]) await router.removeUrl(url);
+    await router.removeUrls(Array.isArray(b.urls) ? b.urls : [b.url]);
     return router.urlFilter();
   },
+  'POST /api/wifi/name': (b) => router.setWifiName(b.band, b.name),
+  'POST /api/wifi/password': (b) => router.setWifiPassword(b.band, b.password),
+  'POST /api/wifi/check': (b) => router.checkWifi(b.band, { name: b.name, password: b.password }),
   'POST /api/reboot': async () => { await router.reboot(); return { ok: true }; },
 };
 

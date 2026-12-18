@@ -329,34 +329,308 @@ const urlFilter = () => serial(async () => {
   return { enabled: f.enabled, urls: f.rules.map((r) => r.url) };
 });
 
-function addUrl(url) {
+// Normalises what a person typed into the bare host the router matches on.
+function cleanUrl(url) {
+  const u = String(url || '').trim().toLowerCase()
+    .replace(/^[a-z]+:\/\//, '').replace(/[/?#:].*$/, '').replace(/^www\./, '').replace(/\.$/, '');
+  if (!u || u.length >= 100 || !/^([a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(u)) throw fail('BAD_WEBSITE', `Invalid website address: ${url}`, 400);
+  return u;
+}
+
+// "Apply Changes": the router saves added/removed rules to its config but only loads
+// them into the live filter on this action, so it is sent after every change.
+const applyUrlFilter = () => post(URL_PAGE, '/boaform/admin/formURL', { urlfilterEnble: 'on', urlFilterMode: 'off', action: 'sw', bcdata: 'le', 'submit-url': URL_PAGE });
+const disableUrlFilter = () => post(URL_PAGE, '/boaform/admin/formURL', { urlfilterEnble: 'off', action: 'sw', bcdata: 'le', 'submit-url': URL_PAGE });
+
+async function removeRules(urls) {
+  const set = new Set(urls);
+  const f = await urlFilterRaw();
+  const idx = f.rules.map((r, i) => (set.has(r.url) ? i : -1)).filter((i) => i >= 0);
+  if (!idx.length) return f;
+  const bcdata = 'l' + idx.map((i) => `d${valenc('idx')}i${i}ee`).join('') + 'e';
+  await post(URL_PAGE, '/boaform/admin/formURL', { action: 'rm', bcdata, 'submit-url': URL_PAGE });
+  return urlFilterRaw();
+}
+
+// All or nothing: either every website is saved and live, or the ones added by this
+// call are taken back out, so a category is never left half stopped.
+function addUrls(urls) {
   return serial(async () => {
-    url = String(url || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
-    if (!url || url.length >= 100 || /\s/.test(url) || url === 'www.') throw fail('BAD_WEBSITE', 'Invalid website address', 400);
-    let f = await urlFilterRaw();
-    if (!f.rules.some((r) => r.url === url)) {
-      const r = await post('/secu_urlfilter_add.asp', '/boaform/admin/formURL', { url, action: 'ad', 'submit-url': URL_PAGE });
-      if (r.alert) throw fail('WEBSITE_NOT_SAVED', `Router: ${r.alert}`);
-    }
-    f = await urlFilterRaw();
-    if (!f.rules.some((r) => r.url === url)) throw fail('WEBSITE_NOT_SAVED', 'Router did not save the website');
-    if (!f.enabled) {
-      await post(URL_PAGE, '/boaform/admin/formURL', { urlfilterEnble: 'on', urlFilterMode: 'off', action: 'sw', bcdata: 'le', 'submit-url': URL_PAGE });
+    const list = [...new Set((Array.isArray(urls) ? urls : [urls]).map(cleanUrl))];
+    if (!list.length) throw fail('BAD_WEBSITE', 'No website given', 400);
+    const before = await urlFilterRaw();
+    const missing = list.filter((u) => !before.rules.some((r) => r.url === u));
+    const added = [];
+    try {
+      for (const url of missing) {
+        const r = await post('/secu_urlfilter_add.asp', '/boaform/admin/formURL', { url, action: 'ad', 'submit-url': URL_PAGE });
+        if (r.alert) throw fail('WEBSITE_NOT_SAVED', `Router refused ${url}: ${r.alert}${added.length || before.rules.length ? ` (it already holds ${before.rules.length + added.length} websites; it may be full)` : ''}`);
+        added.push(url);
+      }
+      let f = await urlFilterRaw();
+      const lost = list.filter((u) => !f.rules.some((r) => r.url === u));
+      if (lost.length) throw fail('WEBSITE_NOT_SAVED', `Router did not save: ${lost.join(', ')}`);
+      await applyUrlFilter();
+      f = await urlFilterRaw();
+      if (!f.enabled) throw fail('WEBSITE_NOT_SAVED', 'Router did not switch website blocking on');
+      if (list.some((u) => !f.rules.some((r) => r.url === u))) throw fail('WEBSITE_NOT_SAVED', 'Router lost websites after applying');
+    } catch (e) {
+      if (added.length) {
+        try {
+          const after = await removeRules(added);
+          if (after.rules.length) await applyUrlFilter(); else await disableUrlFilter();
+        } catch { /* keep the original error; the list shown is re-read from the router */ }
+      }
+      throw e;
     }
   });
 }
 
-function removeUrl(url) {
+function removeUrls(urls) {
   return serial(async () => {
-    const f = await urlFilterRaw();
-    const idx = f.rules.map((r, i) => (r.url === url ? i : -1)).filter((i) => i >= 0);
-    if (!idx.length) return;
-    const bcdata = 'l' + idx.map((i) => `d${valenc('idx')}i${i}ee`).join('') + 'e';
-    await post(URL_PAGE, '/boaform/admin/formURL', { action: 'rm', bcdata, 'submit-url': URL_PAGE });
-    const after = await urlFilterRaw();
-    if (after.enabled && after.rules.length === 0) {
-      await post(URL_PAGE, '/boaform/admin/formURL', { urlfilterEnble: 'off', action: 'sw', bcdata: 'le', 'submit-url': URL_PAGE });
+    const list = [...new Set((Array.isArray(urls) ? urls : [urls]).map((u) => String(u || '').trim().toLowerCase()).filter(Boolean))];
+    const after = await removeRules(list);
+    const left = list.filter((u) => after.rules.some((r) => r.url === u));
+    if (left.length) throw fail('WEBSITE_NOT_SAVED', `Router did not remove: ${left.join(', ')}`);
+    if (after.rules.length === 0) { if (after.enabled) await disableUrlFilter(); } else await applyUrlFilter();
+  });
+}
+
+const addUrl = (url) => addUrls([url]);
+const removeUrl = (url) => removeUrls([url]);
+
+// ---------- WiFi name and password ----------
+// The router's WLAN pages fill their forms with JavaScript, so this rebuilds exactly what
+// the page's own "Apply Changes" button posts (checked against the real page in a browser
+// for both bands), changing only the name or the password. Each page's set of fields is
+// checked first: if the firmware differs at all, nothing is sent.
+const WLAN_IDX = { '5 GHz': 0, '2.4 GHz': 1 }; // same order as wifiInfo()
+const BASIC_FIELDS = 'wlanDisabled band mode ssid wlHide wl_access wl_wmm_func powerincrease powersaving chanwid ctlband chan txpower wl_limitstanum wl_stanum regdomain_demo submit-url basicrates operrates wlan_idx Band2G5GSupport wlanBand2G5GSelect dfs_enable regDomain csrftoken';
+const WPA_FIELDS = 'wlanDisabled isNmode wpaSSID security_method use1x auth_type wepEnabled length0 format0 key0 wpaAuth dotIEEE80211W sha256 ciphersuite_t ciphersuite_a wpa2ciphersuite_t wpa2ciphersuite_a gk_rekey pskFormat pskValue wapiAuth wapiPskFormat wapiPskValue wepKeyLen radiusIP radiusPort radiusPass uselocalAS wapiASIP wlan_idx submit-url csrftoken';
+// Characters the router's own page accepts in a WiFi password (checkString2 in share.js).
+const PSK_OK = /^[0-9A-Za-z.:\-_ /@!~#$%^&*()+=?\\|{}\[\];'",<>\x60]+$/;
+
+function attrs(tag) {
+  const a = {};
+  for (const m of tag.matchAll(/([\w-]+)(?:\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) a[m[1].toLowerCase()] = m[3] ?? m[4] ?? m[5] ?? '';
+  return a;
+}
+
+// The named controls of one form, as written in the HTML (before the page's scripts run).
+function formControls(html, action) {
+  const clean = html.replace(/<!--[\s\S]*?-->/g, '');
+  const start = clean.search(new RegExp(`<form[^>]*action="?${action}`, 'i'));
+  if (start < 0) throw fail('UNSUPPORTED_ROUTER', `This router has no ${action} form`);
+  const form = clean.slice(start, clean.indexOf('</form>', start));
+  const controls = [];
+  for (const m of form.matchAll(/<input\b([^>]*)>|<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) {
+    const isSelect = m[1] === undefined;
+    const a = attrs(isSelect ? m[2] : m[1]);
+    if (!a.name) continue;
+    const c = { tag: isSelect ? 'select' : 'input', type: (a.type || 'text').toLowerCase(), name: a.name, value: a.value ?? '', checked: 'checked' in a };
+    if (isSelect) {
+      c.type = 'select';
+      c.options = [...m[3].matchAll(/<option\b([^>]*)>([^<]*)/gi)].map((o) => { const oa = attrs(o[1]); return { value: oa.value ?? o[2].trim(), text: o[2].trim(), selected: 'selected' in oa }; });
+      c.value = (c.options.find((o) => o.selected) || c.options[0] || { value: '' }).value;
     }
+    if (['button', 'submit', 'reset'].includes(c.type)) continue;
+    controls.push(c);
+  }
+  return { form, controls };
+}
+
+function sameFields(controls, expected) {
+  const got = [...new Set(controls.map((c) => c.name))].sort().join(' ');
+  if (got !== expected.split(' ').sort().join(' ')) throw fail('UNSUPPORTED_ROUTER', 'The router WiFi page is not the version this app was made for, so nothing was changed. Use the router page instead.');
+}
+
+async function wlanPage(idx, page) {
+  await get(`/boaform/formWlanRedirect?redirect-url=/${page}&wlan_idx=${idx}`); // picks the band for this session
+  const html = await get('/' + page);
+  if (!new RegExp(`name="?wlan_idx"?\\s+value="?${idx}\\b`).test(html)) throw fail('UNSUPPORTED_ROUTER', 'The router opened the wrong WiFi band');
+  return html;
+}
+
+// Fields wlbasic.asp posts, after its startup script and saveChanges() have run.
+function basicPost(html, idx, ssid) {
+  const { form, controls } = formControls(html, '/boaform/admin/formWlanSetup');
+  sameFields(controls, BASIC_FIELDS);
+  const by = Object.fromEntries(controls.map((c) => [c.name, c]));
+  // The startup script inside the form: document.wlanSetup.X.value = V / .selectedIndex = N
+  for (const m of form.matchAll(/document\.wlanSetup\.(\w+)\.(value|selectedIndex)\s*=\s*([^;\n]+);/g)) {
+    const c = by[m[1]];
+    if (!c) continue;
+    const v = m[3].trim().replace(/^["']|["']$/g, '');
+    if (m[2] === 'value') c.value = v;
+    else if (c.options?.[+v]) c.value = c.options[+v].value;
+  }
+  const chan = (html.match(/\bdefaultChan\s*=\s*(\d+)/) || [])[1];
+  if (by.wlanDisabled.checked) throw fail('WIFI_OFF', 'This WiFi is turned off on the router', 409);
+  if (chan === undefined || !by.band.options.some((o) => o.value === by.band.value)) throw fail('UNSUPPORTED_ROUTER', 'Could not read the current WiFi band settings');
+  by.chan.value = chan;
+  const bandText = by.band.options.find((o) => o.value === by.band.value).text;
+  by.Band2G5GSupport.value = bandText.startsWith('2') ? '1' : '2';
+  // basicrates/operrates, as saveChanges() computes them
+  const band = parseInt(by.band.value, 10) + 1;
+  const wifiTest = (html.match(/\bWiFiTest\s*=\s*(\d+)/) || [])[1] === '1';
+  let basic = 0, oper = 0;
+  if (band & 1) { basic |= 0xf; oper |= 0xf; }
+  if ((band & 2) || (band & 4)) { oper |= 0xff0; if (!(band & 1)) basic = wifiTest ? 0x15f : 0x1f0; }
+  if (band & 8) { if (!(band & 3)) oper |= 0xfff; basic = (band & 1) ? 0xf : (band & 2) ? 0x1f0 : 0xf; }
+  oper |= basic;
+  by.basicrates.value = String(basic);
+  by.operrates.value = String(oper);
+  // The page disables Control Sideband at 20 MHz or on Auto channel; disabled fields are not sent.
+  const widthIdx = by.chanwid.options.findIndex((o) => o.value === by.chanwid.value);
+  const skip = new Set(['csrftoken']);
+  if (widthIdx <= 0 || chan === '0') skip.add('ctlband');
+  by.ssid.value = ssid;
+  const out = {};
+  for (const c of controls) {
+    if (skip.has(c.name) || (c.type === 'checkbox' && !c.checked)) continue;
+    out[c.name] = c.value;
+  }
+  out.save = 'Apply Changes';
+  return out;
+}
+
+// Fields wlwpa.asp posts for its main network (SSIDSelected(0) -> postSecurity), with a new password.
+function wpaPost(html, idx, password) {
+  const { controls } = formControls(html, '/boaform/admin/formWlEncrypt');
+  sameFields(controls, WPA_FIELDS);
+  const html0 = (name) => controls.find((c) => c.name === name && c.type !== 'radio');
+  const v = (name) => {
+    const m = html.match(new RegExp(`\\b_${name}\\[0\\]\\s*=\\s*("([^"]*)"|'([^']*)'|(-?\\d+))\\s*;`));
+    if (!m) throw fail('UNSUPPORTED_ROUTER', `Could not read ${name} from the router`);
+    return m[2] ?? m[3] ?? m[4];
+  };
+  const encrypt = +v('encrypt'), enable1x = +v('enable1X'), wpaAuth = +v('wpaAuth'), pskFormat = +v('wpaPSKFormat');
+  if (![2, 4, 6].includes(encrypt) || enable1x !== 0 || wpaAuth !== 2 || pskFormat !== 0) {
+    throw fail('WIFI_SECURITY_UNSUPPORTED', 'This WiFi does not use a normal WPA/WPA2 password, so the app will not change it', 409);
+  }
+  const rsPass = v('rsPassword');
+  if (/\\/.test(rsPass)) throw fail('UNSUPPORTED_ROUTER', 'Unexpected RADIUS settings');
+  const wepLen = +v('wepLen'), wepFormat = +v('wepKeyFormat'), uC = +v('uCipher'), u2 = +v('wpa2uCipher');
+  const length0 = wepLen === 0 ? 1 : wepLen;
+  const out = {
+    wlanDisabled: html0('wlanDisabled').value,
+    isNmode: v('wlan_isNmode'),
+    wpaSSID: '0',
+    security_method: String(encrypt),
+    auth_type: ['open', 'shared', 'both'][+v('wepAuth')],
+    wepEnabled: html0('wepEnabled').value,
+    length0: String(length0),
+    format0: String(wepFormat + 1),
+    key0: '*'.repeat([[5, 10], [13, 26]][length0 - 1]?.[wepFormat] ?? 5),
+    wpaAuth: 'psk',
+    dotIEEE80211W: v('dotIEEE80211W'),
+    sha256: v('sha256'),
+  };
+  if (out.wlanDisabled === 'ON') throw fail('WIFI_OFF', 'This WiFi is turned off on the router', 409);
+  if (uC & 1) out.ciphersuite_t = '1';
+  if (uC & 2) out.ciphersuite_a = '1';
+  if (u2 & 1) out.wpa2ciphersuite_t = '1';
+  if (u2 & 2) out.wpa2ciphersuite_a = '1';
+  Object.assign(out, {
+    gk_rekey: v('wpaGroupRekeyTime'),
+    pskFormat: '0',
+    pskValue: password,
+    wapiPskFormat: html0('wapiPskFormat').value,
+    wapiPskValue: html0('wapiPskValue').value,
+    wepKeyLen: length0 === 1 ? 'wep64' : 'wep128',
+    radiusIP: v('rsIpAddr'),
+    radiusPort: v('rsPort'),
+    radiusPass: rsPass,
+    wapiASIP: html0('wapiASIP').value,
+    wlan_idx: String(idx),
+    'submit-url': html0('submit-url').value,
+    save: 'Apply Changes',
+  });
+  if (!out.auth_type) throw fail('UNSUPPORTED_ROUTER', 'Unexpected WEP settings');
+  return out;
+}
+
+function bandIdx(band) {
+  const idx = WLAN_IDX[band];
+  if (idx === undefined) throw fail('BAD_WIFI', 'Unknown WiFi band', 400);
+  return idx;
+}
+
+// Sends one WiFi change. Devices on that WiFi (maybe this one) drop off while the router
+// restarts it, so a lost answer is not an error: the caller checks again after reconnecting.
+async function sendWifiChange(page, action, fields) {
+  try {
+    const page0 = await get(page);
+    const r = await request(action, { method: 'POST', form: { ...fields, csrftoken: token(page0) } });
+    if (looksLoggedOut(r)) throw new NotLoggedIn();
+    if (r.status >= 400) throw fail('WIFI_NOT_SAVED', `Router returned HTTP ${r.status}`);
+    return { answered: true, alert: (r.text.match(/alert\(["']([^"']+)["']\)/) || [])[1] || null };
+  } catch (e) {
+    if (e.code === 'ROUTER_UNREACHABLE' || e.code === 'ROUTER_SLOW') return { answered: false };
+    throw e;
+  }
+}
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function setWifiName(band, name) {
+  return serial(async () => {
+    const idx = bandIdx(band);
+    const ssid = String(name ?? '');
+    if (!ssid.trim() || ssid !== ssid.trim()) throw fail('BAD_WIFI_NAME', 'The WiFi name is empty or starts or ends with a space', 400);
+    if (!/^[\x20-\x7e]{1,32}$/.test(ssid)) throw fail('BAD_WIFI_NAME', 'Use 1 to 32 letters, numbers or common symbols', 400);
+    const html = await wlanPage(idx, 'wlbasic.asp');
+    const fields = basicPost(html, idx, ssid);
+    const r = await sendWifiChange('/wlbasic.asp', '/boaform/admin/formWlanSetup', fields);
+    if (!r.answered) return { band, verified: false };
+    for (let i = 0; i < 3; i++) {
+      await wait(1500);
+      try {
+        if ((await wifiInfo())[idx].ssid === ssid) return { band, verified: true };
+      } catch (e) { if (e.code === 'ROUTER_UNREACHABLE' || e.code === 'ROUTER_SLOW') return { band, verified: false }; throw e; }
+    }
+    throw fail('WIFI_NOT_SAVED', r.alert ? `Router: ${r.alert}` : 'The router did not keep the new WiFi name');
+  });
+}
+
+function setWifiPassword(band, password) {
+  return serial(async () => {
+    const idx = bandIdx(band);
+    const psk = String(password ?? '');
+    if (psk.length < 8 || psk.length > 63) throw fail('BAD_WIFI_PASSWORD', 'The password must be 8 to 63 characters', 400);
+    if (!PSK_OK.test(psk)) throw fail('BAD_WIFI_PASSWORD', 'The password has a character the router does not accept', 400);
+    const html = await wlanPage(idx, 'wlwpa.asp');
+    const fields = wpaPost(html, idx, psk);
+    const r = await sendWifiChange('/wlwpa.asp', '/boaform/admin/formWlEncrypt', fields);
+    if (!r.answered) return { band, verified: false };
+    return { band, verified: await checkWifiPassword(idx, psk, r.alert) };
+  });
+}
+
+async function checkWifiPassword(idx, psk, alert) {
+  for (let i = 0; i < 3; i++) {
+    await wait(1500);
+    let html;
+    try { html = await wlanPage(idx, 'wlwpa.asp'); } catch (e) { if (e.code === 'ROUTER_UNREACHABLE' || e.code === 'ROUTER_SLOW') return false; throw e; }
+    const saved = (html.match(/\b_wpaPSK\[0\]\s*=\s*"([^"]*)"/) || [])[1];
+    if (saved === psk) return true;
+    if (saved !== undefined && /^\*+$/.test(saved)) return false; // router hides it: can't confirm from here
+  }
+  throw fail('WIFI_NOT_SAVED', alert ? `Router: ${alert}` : 'The router did not keep the new WiFi password');
+}
+
+// After the person reconnects: is the WiFi now what we asked for?
+function checkWifi(band, { name, password } = {}) {
+  return serial(async () => {
+    const idx = bandIdx(band);
+    const info = (await wifiInfo())[idx];
+    const nameOk = name === undefined ? null : info.ssid === name;
+    let passwordOk = null;
+    if (password !== undefined) {
+      const saved = ((await wlanPage(idx, 'wlwpa.asp')).match(/\b_wpaPSK\[0\]\s*=\s*"([^"]*)"/) || [])[1];
+      passwordOk = saved === undefined || /^\*+$/.test(saved) ? null : saved === String(password);
+    }
+    return { band, ssid: info.ssid, nameOk, passwordOk };
   });
 }
 
@@ -371,6 +645,6 @@ module.exports = {
   getBase: () => BASE, setBase, probe, NotLoggedIn, normMac,
   isLoggedIn: () => serial(isLoggedIn), hasCreds: () => !!creds,
   login, logout, devices, overview, block, unblock, blockMany, unblockMany, macFilter: () => serial(macFilter),
-  urlFilter, addUrl, removeUrl, reboot,
-  _internal: { post, macFilter, encItem, urlFilterRaw }, // for tests
+  urlFilter, addUrl, removeUrl, addUrls, removeUrls, setWifiName, setWifiPassword, checkWifi, reboot,
+  _internal: { post, macFilter, encItem, urlFilterRaw, basicPost, wpaPost }, // for tests
 };

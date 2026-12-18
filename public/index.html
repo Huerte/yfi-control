@@ -387,6 +387,7 @@ dialog ol { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: colu
         </details>
       </div>
       <h2 style="font-size:1.125rem;font-weight:600">Your WiFi names</h2>
+      <p class="muted">Changing a name or password disconnects every device on that WiFi. Each device must join again.</p>
       <div class="card list" id="wifiNames"><div class="item muted">Checking…</div></div>
     </section>
 
@@ -419,6 +420,8 @@ dialog ol { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: colu
             <button class="toggle" role="switch" data-setting="warnNew" aria-label="Warn me about new devices"></button></div>
           <div class="item"><div><b>Save my device names</b><span class="muted">Keep a copy of the names you gave, or bring them to another computer.</span></div>
             <div class="row"><button class="btn" data-action="backup">Save to file</button><button class="btn" data-action="restore">Open a file</button></div></div>
+          <div class="item"><div><b>WiFi name and password</b><span class="muted">Rename your WiFi or give it a new password.</span></div>
+            <button class="btn" data-action="wifi">Change</button></div>
           <div class="item"><div><b>Router information</b><span class="muted">Model and software version. Useful when you call for help.</span></div>
             <button class="btn" data-action="info">Show</button></div>
           <div class="item"><div><b>Open router page</b><span class="muted">Open the router's own settings in your browser. For experts.</span></div>
@@ -481,6 +484,11 @@ const ERRORS = {
   BAD_WEBSITE: ['That doesn’t look like a website.', 'A website name has a dot in it. Type it like this: roblox.com'],
   WEBSITE_NOT_SAVED: ['We couldn’t stop that website.', 'Your router’s list may be full. Remove a website you don’t need, then try again.'],
   SAVE_FAILED: ['We couldn’t save that.', 'This computer did not let the app save it. Try again.'],
+  BAD_WIFI_NAME: ['That WiFi name can’t be used.', 'Use 1 to 32 letters, numbers or common symbols, with no space at the start or end.'],
+  BAD_WIFI_PASSWORD: ['That WiFi password can’t be used.', 'Use 8 to 63 letters, numbers or common symbols.'],
+  WIFI_NOT_SAVED: ['Your WiFi did not change.', 'The router did not keep the change. Your old WiFi name and password still work. Try again, or restart the router.'],
+  WIFI_OFF: ['This WiFi is turned off.', 'Turn it on in the router page first.'],
+  WIFI_SECURITY_UNSUPPORTED: ['The app can’t change this password.', 'This WiFi uses a security type the app does not change. Use the router page instead.'],
   BAD_FILE: ['We couldn’t open that file.', 'It is not a file saved by YFi Control. Choose a different file.'],
 };
 const explain = (e) => ERRORS[e.code] || ['Something did not work.', 'Try again. If you ask someone for help, show them the technical details.'];
@@ -1158,12 +1166,27 @@ $('#details').addEventListener('change', async (ev) => {
 });
 
 // ---------- websites ----------
+// [name, sites shown to the user, extra domains their apps load from].
+// Apps fetch video, images and data from separate servers (YouTube plays from
+// googlevideo.com, Instagram images come from cdninstagram.com), so stopping only the
+// main site leaves the app working. Lists follow v2fly/domain-list-community, trimmed
+// to the domains the apps really use (no look-alike or typo domains), and avoid very
+// short names that could match unrelated sites.
 const CATEGORIES = [
-  ['Social media', ['facebook.com', 'tiktok.com', 'instagram.com']],
-  ['Videos', ['youtube.com', 'netflix.com']],
-  ['Games', ['roblox.com', 'mobilelegends.com']],
-  ['Online gambling', ['bet365.com', '1xbet.com', 'stake.com']],
-];
+  ['Social media', ['facebook.com', 'tiktok.com', 'instagram.com'], [
+    'facebook.net', 'fbcdn.net', 'fbsbx.com', 'fb.com', 'fb.watch',
+    'cdninstagram.com', 'igcdn.com',
+    'tiktokv.com', 'tiktokv.us', 'tiktokv.eu', 'tiktokw.us', 'tiktokcdn.com', 'tiktokcdn-us.com', 'tiktokcdn-eu.com',
+    'ttwstatic.com', 'ttlivecdn.com', 'byteoversea.com', 'ibytedtos.com', 'ibyteimg.com', 'muscdn.com',
+  ]],
+  ['Videos', ['youtube.com', 'netflix.com'], [
+    'youtu.be', 'googlevideo.com', 'ytimg.com', 'youtubei.googleapis.com', 'youtube.googleapis.com',
+    'youtubeembeddedplayer.googleapis.com', 'youtube-nocookie.com', 'youtubekids.com', 'yt3.googleusercontent.com',
+    'netflix.net', 'nflxvideo.net', 'nflximg.net', 'nflximg.com', 'nflxext.com', 'nflxso.net',
+  ]],
+  ['Games', ['roblox.com', 'mobilelegends.com'], ['rbxcdn.com', 'rbxinfra.net', 'moonton.com']],
+  ['Online gambling', ['bet365.com', '1xbet.com', 'stake.com'], ['stake.us']],
+].map(([name, shown, extra]) => [name, [...shown, ...extra], shown]);
 
 function cleanSite(input) {
   const s = String(input).trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[/?#:].*$/, '').replace(/^www\./, '');
@@ -1171,10 +1194,10 @@ function cleanSite(input) {
 }
 
 function renderSites() {
-  $('#categories').innerHTML = CATEGORIES.map(([name, list], i) => {
+  $('#categories').innerHTML = CATEGORIES.map(([name, list, shown], i) => {
     const on = !!sites && list.every((u) => sites.includes(u));
     // Same meaning as a device switch: On = allowed, Off = stopped.
-    return `<div class="item"><div><b>${name}</b><span class="muted">${list.join(', ')}</span></div>
+    return `<div class="item"><div><b>${name}</b><span class="muted">${shown.join(', ')}</span></div>
       <button class="toggle" role="switch" aria-checked="${!on}" aria-busy="${!sites || sitesBusy}" aria-label="Allow ${name}" data-cat="${i}"><span class="track">${on ? 'Off' : 'On'}</span><span class="knob"></span></button></div>`;
   }).join('');
   $('#siteList').innerHTML = !sites ? '<p class="muted">Checking…</p>'
@@ -1201,7 +1224,7 @@ async function changeSites(path, urls, done, undo) {
   sitesBusy = false; renderSites();
 }
 function stopSites(urls, label) {
-  changeSites('/api/urls/add', urls, `${label} is stopped.`, () => changeSites('/api/urls/remove', urls, `${label} is allowed again.`));
+  changeSites('/api/urls/add', urls, `${label} is stopped. An app that is already open may keep working until it is closed and opened again.`, () => changeSites('/api/urls/remove', urls, `${label} is allowed again.`));
 }
 function allowSites(urls, label) {
   changeSites('/api/urls/remove', urls, `${label} is allowed again.`, () => changeSites('/api/urls/add', urls, `${label} is stopped.`));
@@ -1225,12 +1248,12 @@ $('[data-panel=websites]').addEventListener('click', async (ev) => {
     const u = t.dataset.allow;
     if (await confirmAsk(`Allow ${u} again?`, `Every device on your WiFi will be able to open ${u}.`, 'Allow website')) allowSites([u], u);
   } else if (t.dataset.cat) {
-    const [name, list] = CATEGORIES[t.dataset.cat];
+    const [name, list, shown] = CATEGORIES[t.dataset.cat];
     if (list.every((u) => sites.includes(u))) {
-      if (await confirmAsk(`Allow ${name.toLowerCase()} again?`, `Every device on your WiFi will be able to open ${list.join(', ')}.`, 'Allow websites')) allowSites(list, name);
+      if (await confirmAsk(`Allow ${name.toLowerCase()} again?`, `Every device on your WiFi will be able to open ${shown.join(', ')}.`, 'Allow websites')) allowSites(list, name);
     } else {
       const missing = list.filter((u) => !sites.includes(u)); // Undo must not remove sites that were already stopped
-      if (await confirmAsk(`Stop all ${name.toLowerCase()} for everyone?`, `This stops ${list.join(', ')}. It affects every device, including yours.`, 'Stop for everyone', 'danger')) stopSites(missing, name);
+      if (await confirmAsk(`Stop all ${name.toLowerCase()} for everyone?`, `This stops ${shown.join(', ')} and the servers their apps load from. It affects every device, including yours.`, 'Stop for everyone', 'danger')) stopSites(missing, name);
     }
   }
 });
@@ -1239,11 +1262,122 @@ $('[data-panel=websites]').addEventListener('click', async (ev) => {
 async function loadWifiNames() {
   try {
     const r = await api('/api/overview');
-    $('#wifiNames').innerHTML = r.wifi.map((w) => `<div class="item"><div><b>${esc(w.ssid)}</b><span class="muted">${w.band === '5 GHz' ? 'Faster speed' : 'Longer range'}</span></div><span class="muted">${w.enabled ? 'On' : 'Off'}, ${w.encrypted ? 'has a password' : 'no password'}</span></div>`).join('');
+    wifiList = r.wifi;
+    $('#wifiNames').innerHTML = r.wifi.map((w, i) => `<div class="item"><div><b>${esc(w.ssid)}</b><span class="muted">${w.band === '5 GHz' ? 'Faster speed' : 'Longer range'} (${esc(w.band)}). ${w.enabled ? 'On' : 'Off'}, ${w.encrypted ? 'has a password' : 'no password'}.</span></div>
+      <div class="row">${w.enabled ? `<button class="btn" data-wifi-name="${i}">Rename</button>${w.encrypted ? `<button class="btn" data-wifi-pass="${i}">Change password</button>` : ''}` : ''}</div></div>`).join('');
   } catch (e) {
     $('#wifiNames').innerHTML = `<div class="item muted">${esc(explain(e)[0])}</div>`;
   }
 }
+
+// ---------- WiFi name and password ----------
+// One change at a time: the router restarts that WiFi after each change, so devices on it
+// (maybe this one) drop off. The app then asks the person to reconnect and checks the result.
+let wifiList = [];
+const WIFI_NAME_OK = /^[\x20-\x7e]{1,32}$/;
+const WIFI_PASS_OK = /^[0-9A-Za-z.:\-_ /@!~#$%^&*()+=?\\|{}\[\];'",<>\x60]{8,63}$/;
+
+function wifiNameProblem(name) {
+  if (!name.trim()) return 'Please type a WiFi name.';
+  if (name !== name.trim()) return 'Remove the space at the start or end.';
+  if (!WIFI_NAME_OK.test(name)) return 'Use up to 32 letters, numbers or common symbols. Some special letters can’t be used.';
+  return null;
+}
+function wifiPassProblem(p1, p2) {
+  if (p1.length < 8) return 'The password needs at least 8 characters.';
+  if (p1.length > 63) return 'The password can have at most 63 characters.';
+  if (!WIFI_PASS_OK.test(p1)) return 'The password has a character the router does not accept. Use letters, numbers and common symbols.';
+  if (p1 !== p2) return 'The two passwords are not the same. Type them again.';
+  return null;
+}
+
+async function renameWifi(w) {
+  let name = w.ssid, problem = null;
+  for (;;) {
+    setTimeout(() => $('#wfName')?.focus(), 0);
+    const go = await ask(`Rename “${w.ssid}”`, `
+      <label class="field"><span style="font-weight:600">New WiFi name</span>
+        <input class="input" id="wfName" maxlength="32" autocomplete="off" spellcheck="false" value="${esc(name)}"></label>
+      ${problem ? `<p role="alert" style="color:var(--danger,#c00)">${esc(problem)}</p>` : ''}
+      <p class="muted">This is the ${esc(w.band)} WiFi. Your other WiFi keeps its name.</p>`,
+      [{ label: 'Cancel', value: false }, { label: 'Continue', kind: 'primary', value: true }]);
+    if (!go) return;
+    name = $('#wfName').value;
+    problem = wifiNameProblem(name) || (name === w.ssid ? 'That is already the name.' : null);
+    if (!problem) break;
+  }
+  const sure = await ask('Rename your WiFi?', `
+    <p>Every device on <b>${esc(w.ssid)}</b> will disconnect, maybe this one too.</p>
+    <p>To get back on, each device must join <b>${esc(name)}</b> with the same password as before.</p>`,
+    [{ label: 'Cancel', value: false }, { label: 'Rename WiFi', kind: 'danger', value: true }]);
+  if (!sure) return;
+  await runWifiChange(w, '/api/wifi/name', { band: w.band, name }, { name },
+    `Your WiFi is now called “${name}”. Join it on each device with your usual password.`);
+}
+
+async function changeWifiPassword(w) {
+  let problem = null, p1 = '', p2 = '';
+  for (;;) {
+    setTimeout(() => $('#wfPass1')?.focus(), 0);
+    const go = await ask(`New password for “${w.ssid}”`, `
+      <label class="field"><span style="font-weight:600">New password</span>
+        <input class="input" id="wfPass1" type="password" maxlength="63" autocomplete="new-password" spellcheck="false"></label>
+      <label class="field" style="margin-top:12px"><span style="font-weight:600">Type it again</span>
+        <input class="input" id="wfPass2" type="password" maxlength="63" autocomplete="new-password" spellcheck="false"></label>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="wfShow"> Show password</label>
+      ${problem ? `<p role="alert" style="color:var(--danger,#c00)">${esc(problem)}</p>` : ''}
+      <p class="muted">8 to 63 characters. A longer password is safer. Your other WiFi keeps its password.</p>`,
+      [{ label: 'Cancel', value: false }, { label: 'Continue', kind: 'primary', value: true }]);
+    if (!go) return;
+    p1 = $('#wfPass1').value; p2 = $('#wfPass2').value;
+    problem = wifiPassProblem(p1, p2);
+    if (!problem) break;
+  }
+  const sure = await ask('Change your WiFi password?', `
+    <p>Every device on <b>${esc(w.ssid)}</b> will disconnect, maybe this one too.</p>
+    <p>Write the new password down before you continue. Each device must join <b>${esc(w.ssid)}</b> again with:</p>
+    <p style="font-family:monospace;font-size:1.25em;padding:8px 12px;border:1px solid var(--border);border-radius:8px;word-break:break-all">${esc(p1)}</p>`,
+    [{ label: 'Cancel', value: false }, { label: 'Change password', kind: 'danger', value: true }]);
+  if (!sure) return;
+  await runWifiChange(w, '/api/wifi/password', { band: w.band, password: p1 }, { password: p1 },
+    `The password for “${w.ssid}” is changed. Join it again on each device with the new password.`);
+}
+
+async function runWifiChange(w, path, data, expect, doneMsg) {
+  hideToast();
+  toast('Changing your WiFi… This can take a few seconds.');
+  let r;
+  try { r = await api(path, data); } catch (e) { hideToast(); return toastError(e); }
+  if (r.verified) { toast(doneMsg); return loadWifiNames(); }
+  // The router did not answer: most likely this device lost the WiFi while it restarted.
+  const name = expect.name ?? w.ssid;
+  for (;;) {
+    const again = await ask('Join your WiFi again', `
+      <p>Your router is restarting the WiFi. This device may have disconnected.</p>
+      <ol><li>Wait about 30 seconds.</li><li>Join <b>${esc(name)}</b>${expect.password ? ' with the new password' : ' with your usual password'}.</li><li>Click <b>Check</b>.</li></ol>`,
+      [{ label: 'Later', value: false }, { label: 'Check', kind: 'primary', value: true }]);
+    if (!again) { toast(`When you are back on ${name}, open Help to see your WiFi.`); return; }
+    try {
+      const c = await api('/api/wifi/check', { band: w.band, ...expect });
+      if (c.nameOk === false || c.passwordOk === false) { toastError({ code: 'WIFI_NOT_SAVED', message: `Router shows: ${c.ssid}` }); return loadWifiNames(); }
+      toast(doneMsg);
+      return loadWifiNames();
+    } catch (e) {
+      if (e.code !== 'ROUTER_UNREACHABLE' && e.code !== 'ROUTER_SLOW' && e.code !== 'APP_DOWN') { toastError(e); return; }
+      // still offline: ask again
+    }
+  }
+}
+
+$('#wifiNames').addEventListener('click', (ev) => {
+  const n = ev.target.closest('[data-wifi-name]'), p = ev.target.closest('[data-wifi-pass]');
+  if (n) renameWifi(wifiList[n.dataset.wifiName]);
+  if (p) changeWifiPassword(wifiList[p.dataset.wifiPass]);
+});
+document.addEventListener('change', (ev) => {
+  if (ev.target.id !== 'wfShow') return;
+  for (const id of ['wfPass1', 'wfPass2']) $('#' + id).type = ev.target.checked ? 'text' : 'password';
+});
 
 const actions = {
   setup: showSetup,
@@ -1273,6 +1407,7 @@ const actions = {
     } catch (e) { toastError(e); }
   },
   restore() { $('#restoreFile').click(); },
+  wifi() { go('help'); setTimeout(() => $('#wifiNames').scrollIntoView({ behavior: 'smooth', block: 'center' }), 50); },
   async info() {
     try {
       const r = await api('/api/overview');

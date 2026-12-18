@@ -323,7 +323,9 @@ Advanced settings, opened:
 | Turn off all blocking | Give internet back to every stopped device. | Red button + confirmation | Exists |
 | Reset this app | Forget names and settings on this computer. Your router does not change. | Red button + confirmation | Needs building |
 
-**What is left out on purpose:** changing the WiFi password, DNS, port forwarding, whitelist mode. A wrong value in any of these can lock the whole family out. Whitelist mode in particular can require a factory reset on this router. "Open router page" covers the expert case.
+**What is left out on purpose:** DNS, port forwarding, whitelist mode. A wrong value in any of these can lock the whole family out. Whitelist mode in particular can require a factory reset on this router. "Open router page" covers the expert case.
+
+**WiFi name and password** are in Help, one change at a time (name or password, one WiFi). The password is typed twice and shown before saving, the app warns that every device on that WiFi will disconnect, and if this device drops off it asks the person to join again and then checks the router really changed. If the router page differs in any way from the version the app was made for, nothing is sent.
 
 **Making it flexible for other routers later.** All router-specific code is already in `router.js`. Keep it that way: move it to `routers/tetco-hgu.js` and have each router file export the same functions (`login`, `devices`, `block`, `unblock`, `urlFilter`, `addUrl`, `removeUrl`, `overview`, `reboot`). Supporting PLDT or Converge later then means adding one file and a "Router type" choice in Advanced settings. The UI does not change.
 
