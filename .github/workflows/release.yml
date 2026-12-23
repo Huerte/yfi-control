@@ -60,7 +60,7 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$KEYSTORE" ]; then
-            echo "::error::Add the ANDROID_KEYSTORE_BASE64 secret first. See docs/DEVELOPMENT.md"
+            echo "::error::Add the ANDROID_KEYSTORE_BASE64 secret first. See CONTRIBUTING.md"
             exit 1
           fi
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/release.keystore"

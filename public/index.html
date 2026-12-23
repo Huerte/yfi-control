@@ -361,7 +361,7 @@ dialog ol { margin: 0; padding-left: 1.5rem; display: flex; flex-direction: colu
               <li>Open Devices and look under “Using WiFi now”.</li>
               <li>Give a name to every device you know.</li>
               <li>If you don't know a device, turn its Internet switch off. You can turn it back on any time.</li>
-              <li>Some phones change their ID by themselves. If a phone you stopped comes back as a new device, stop it again.</li>
+              <li>Phones use a different ID for each WiFi name. Keep this app open and signed in, and it stops the phone again when it switches. If it still shows up as a new device, rename it to the stopped one’s name.</li>
             </ol>
             <button class="btn" data-go="devices">See devices</button>
           </div>
@@ -606,7 +606,10 @@ let pollTimer;
 function schedule() {
   clearInterval(pollTimer);
   if (S.refreshSeconds) pollTimer = setInterval(() => {
-    if (!$('#appView').hidden && view === 'devices' && !document.hidden && !busy.size) loadDevices();
+    if ($('#appView').hidden || busy.size) return;
+    // While someone is stopped, keep checking in the background too (see followStopped).
+    const guarding = groups.some((g) => g.state === 'stopped' || g.state === 'partial');
+    if (guarding || (view === 'devices' && !document.hidden)) loadDevices();
   }, S.refreshSeconds * 1000);
 }
 
@@ -776,13 +779,22 @@ function buildGroups(list) {
     const k = h + '|' + (d.wifi?.band || '');
     if ((onlinePerBand[k] = (onlinePerBand[k] || 0) + 1) > 1) sameBand.add(h);
   }
+  const joinHost = (d) => {
+    const h = realHost(d).toLowerCase();
+    return !d.split && h && !COMMON_NAME.test(h) && !sameBand.has(h) ? h : '';
+  };
+  const nickOf = (d) => (d.nickname || '').trim().toLowerCase();
+  // A named phone that shows up with a new Device ID has only its hostname to go by.
+  const nicksByHost = {};
+  for (const d of list) if (nickOf(d) && joinHost(d)) (nicksByHost[joinHost(d)] ||= new Set()).add(nickOf(d));
   const map = new Map();
   for (const d of list) {
-    const nick = (d.nickname || '').trim().toLowerCase();
-    const host = realHost(d).toLowerCase();
+    const host = joinHost(d);
+    const nicks = [...(nicksByHost[host] || [])];
+    const nick = nickOf(d) || (nicks.length === 1 ? nicks[0] : '');
     let key = 'mac:' + d.mac;
     if (!d.split && nick) key = 'nick:' + nick;
-    else if (!d.split && host && !COMMON_NAME.test(host) && !sameBand.has(host)) key = 'host:' + host;
+    else if (host) key = 'host:' + host;
     if (!map.has(key)) map.set(key, []);
     map.get(key).push(d);
   }
@@ -790,15 +802,16 @@ function buildGroups(list) {
     entries.sort((a, b) => (!!b.online - !!a.online) || (!!b.blocked - !!a.blocked) || a.mac.localeCompare(b.mac));
     const p = entries[0];
     const host = entries.map(realHost).find(Boolean) || '';
-    const name = p.nickname || host || 'Unknown device';
+    const nickname = entries.map((e) => e.nickname).find(Boolean) || '';
+    const name = nickname || host || 'Unknown device';
     // Only `blocked` counts: a rule in the router's list does nothing while its filter is off.
     const stopped = entries.filter((e) => e.blocked).length;
     const self = entries.some((e) => e.isThisComputer);
     return {
-      entries, p, name, host, self,
+      entries, p, name, nickname, host, self,
       macs: entries.map((e) => e.mac),
-      unknown: !p.nickname && !host,
-      type: entries.map((e) => e.type).find(Boolean) || guessType(`${p.nickname} ${host}`, self),
+      unknown: !nickname && !host,
+      type: entries.map((e) => e.type).find(Boolean) || guessType(`${nickname} ${host}`, self),
       online: entries.some((e) => e.online),
       state: stopped === entries.length ? 'stopped' : stopped ? 'partial' : entries.some((e) => e.online) ? 'online' : 'idle',
     };
@@ -815,6 +828,28 @@ function guessType(s, self) {
 }
 const TYPE_WORD = { phone: 'phone', laptop: 'laptop', tv: 'TV', tablet: 'tablet', unknown: 'device' };
 
+// Phones use a different private MAC for each WiFi name, and the router stops MACs. So a
+// stopped phone that moves to the other band comes back as a new, allowed Device ID: stop
+// that one too. Each ID stays in the router's list, so this happens once per band.
+async function followStopped() {
+  if (!filter.enabled || filter.whitelist) return [];
+  const back = groups.filter((g) => g.state === 'partial' && !g.self && !g.macs.some((m) => busy.has(m)));
+  const done = [];
+  for (const g of back) {
+    g.macs.forEach((m) => busy.add(m));
+    renderDevices();
+    // If it fails, the device stays under "Needs attention" with its Fix it button.
+    try {
+      await api('/api/block', { macs: stopMacs(g) });
+      done.push(g);
+      // The new ID keeps the name the person gave this device.
+      if (g.nickname) await api('/api/name', { macs: g.macs, name: g.nickname });
+    } catch { /* shown as partial */ }
+    g.macs.forEach((m) => busy.delete(m));
+  }
+  return done;
+}
+
 async function loadDevices() {
   const btn = $('#refreshBtn');
   btn.disabled = true; if (loaded) btn.textContent = 'Checking…';
@@ -823,6 +858,15 @@ async function loadDevices() {
     groups = buildGroups(r.devices);
     filter = r.filter;
     loaded = true; loadError = null;
+    const followed = await followStopped();
+    if (followed.length) {
+      const again = await api('/api/devices');
+      groups = buildGroups(again.devices);
+      filter = again.filter;
+      const names = followed.map((g) => g.name).join(', ');
+      toast(`${names} came back with a new Device ID. We stopped it again.`,
+        () => change('/api/unblock', followed.flatMap((g) => g.macs), `${names} can use the internet now.`));
+    }
     if (S.warnNew && r.newMacs.length) {
       const n = $('#newNotice');
       n.className = 'notice';
@@ -959,7 +1003,8 @@ const stopMacs = (g) => g.entries.filter((e) => !e.blocked).map((e) => e.mac);
 function stopNow(g) {
   const macs = stopMacs(g), name = g.name;
   change('/api/block', macs, `${name} can’t use the internet now.`,
-    () => change('/api/unblock', macs, `${name} can use the internet now.`), `We couldn’t stop ${name}.`);
+    // Every ID, not just the new ones: a half-allowed device would be stopped again.
+    () => change('/api/unblock', g.macs, `${name} can use the internet now.`), `We couldn’t stop ${name}.`);
 }
 function allowNow(g) {
   const macs = g.entries.filter((e) => e.blocked).map((e) => e.mac), name = g.name;
@@ -1101,7 +1146,7 @@ function startRename() {
   panel.innerHTML = `
     <form class="stack" novalidate>
       <label class="field"><span style="font-weight:600">Name this ${TYPE_WORD[g.type]}</span>
-        <input class="input" maxlength="60" value="${esc(g.p.nickname || g.host)}"></label>
+        <input class="input" maxlength="60" value="${esc(g.nickname || g.host)}"></label>
       <div class="notice bad" role="alert" hidden></div>
       <div><p class="muted">For example:</p>
         <div class="row">${['Mama’s phone', 'Papa’s phone', 'Kuya’s laptop', 'Living room TV'].map((s) => `<button type="button" class="link" data-suggest>${s}</button>`).join('')}</div></div>
@@ -1117,13 +1162,27 @@ function startRename() {
   form.onsubmit = async (ev) => {
     ev.preventDefault();
     const name = input.value.trim();
-    // Devices that share a name are shown as one device, so a name can only be used once.
-    if (name && groups.some((o) => o !== findGroup(selected) && o.name.toLowerCase() === name.toLowerCase())) {
-      err.textContent = 'Another device already has this name. Choose a different name, like “Jun’s phone”.';
-      err.hidden = false;
+    // Devices that share a name are shown as one device. That is also how to join a phone
+    // whose own name is too common to match by itself (iPhone, Galaxy…).
+    const twin = name && groups.find((o) => o !== findGroup(selected) && o.name.toLowerCase() === name.toLowerCase());
+    if (twin) {
+      const text = `One phone can show up twice, once for each WiFi name. If this is the same device, we will show them as one.${twin.state === 'stopped' ? ` ${twin.name} is stopped, so this one will be stopped too.` : ''}`;
+      if (!(await confirmAsk(`Is this also ${twin.name}?`, text, 'Yes, same device'))) {
+        err.textContent = 'Another device already has this name. Choose a different name, like “Jun’s phone”.';
+        err.hidden = false;
+        return;
+      }
+      const both = [...g.macs, ...twin.macs];
+      try {
+        await api('/api/split', { macs: both, split: false });
+        await api('/api/name', { macs: both, name });
+        leave();
+        toast(`Saved. ${name} is now shown as one device.`);
+        await loadDevices();
+      } catch (e) { toastError(e); }
       return;
     }
-    const macs = g.macs, before = g.p.nickname || '';
+    const macs = g.macs, before = g.nickname;
     const save = async (value) => {
       await api('/api/name', { macs, name: value });
       await loadDevices();

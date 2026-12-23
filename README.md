@@ -1,77 +1,61 @@
 <h1 align="center">
-  <img src="icon.png" width="56" height="56" align="absmiddle" alt=""> YFi Control
+  <img src="icon.png" alt="" width="56" height="56" align="absmiddle">&nbsp;YFi Control
 </h1>
 
-<p align="center">
-  <b>See who is on your WiFi. Turn their internet off with one tap.</b><br>
-  For TETCO routers. No router menus to learn.
-</p>
+<p align="center"><b>See who is on your WiFi. Turn their internet off with one tap. No router menus to learn.</b></p>
 
 <p align="center">
-  <a href="https://github.com/Huerte/yfi-control/releases/latest"><img src="https://img.shields.io/github/v/release/Huerte/yfi-control?label=release&color=2563EB" alt="Release"></a>
-  <a href="https://github.com/Huerte/yfi-control/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/Huerte/yfi-control/release.yml?label=build" alt="Build"></a>
-  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Android-2563EB" alt="Platform: Windows and Android">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2563EB" alt="License: MIT"></a>
+  <a href="https://github.com/Huerte/yfi-control/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Huerte/yfi-control?color=2563EB"></a>
+  <a href="https://github.com/Huerte/yfi-control/actions/workflows/release.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Huerte/yfi-control/release.yml"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Android-blue">
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/Huerte/yfi-control"></a>
 </p>
 
-<p align="center">
-  <img src="docs/images/devices.png" width="900" alt="YFi Control Devices screen showing connected phones and laptops with Internet on and off switches">
-</p>
+<p align="center"><img src="docs/images/hero.png" alt="YFi Control on a Windows PC and an Android phone" width="860"></p>
 
 <p align="center">
-  <a href="https://github.com/Huerte/yfi-control/releases/latest/download/YFi-Control-Setup.exe"><b>Download for Windows</b></a>
+  <a href="https://github.com/Huerte/yfi-control/releases/latest/download/YFi-Control-Setup.exe"><img alt="Download for Windows" src="docs/images/badge-windows.svg" width="210" height="56"></a>
+  &nbsp;
+  <a href="https://github.com/Huerte/yfi-control/releases/latest/download/YFi-Control.apk"><img alt="Download for Android" src="docs/images/badge-android.svg" width="210" height="56"></a>
+  <br/><br/>
+  <a href="docs/features.md">See the features</a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/Huerte/yfi-control/releases/latest/download/YFi-Control.apk"><b>Download for Android</b></a>
+  <a href="docs/setup-guide.md">How to install</a>
   &nbsp;·&nbsp;
-  <a href="#how-to-install">How to install</a>
-  &nbsp;·&nbsp;
-  <a href="https://github.com/Huerte/yfi-control/issues/new">Report a problem</a>
+  <a href="https://github.com/Huerte/yfi-control/issues">Report a problem</a>
 </p>
-
-## Block websites for the whole house
-
-Flip a switch for social media, videos, games, or gambling sites, or type any website to stop it on every connected device.
-
-<p>
-  <img src="docs/images/websites.png" width="900" alt="YFi Control Websites screen with category switches and blocked domains">
-</p>
-
-## Plain-language WiFi help
-
-Check your WiFi names, spot unknown devices, or restart the router without digging through technical settings.
-
-<p>
-  <img src="docs/images/help.png" width="900" alt="YFi Control Help screen with troubleshooting guides and WiFi network names">
-</p>
-
-## How to install
-
-**Windows**
-
-1. Click [Download for Windows](https://github.com/Huerte/yfi-control/releases/latest/download/YFi-Control-Setup.exe) and open `YFi-Control-Setup.exe`.
-2. If Windows says "Windows protected your PC", click **More info**, then **Run anyway**.
-
-**Android**
-
-1. Tap [Download for Android](https://github.com/Huerte/yfi-control/releases/latest/download/YFi-Control.apk) and open `YFi-Control.apk`.
-2. If your phone asks, allow **Install unknown apps**.
-
-Running from source, or a developer? Read [DEVELOPMENT.md](docs/DEVELOPMENT.md).
-
-## How to use it
-
-1. Connect to your home WiFi.
-2. Open YFi Control and sign in. The password is often on a sticker under your router.
-3. Give each device a name you know, and flip its switch to turn internet off or on.
-
-> [!IMPORTANT]
-> The first time, turn on **Security > MAC Filtering > Enable > BlackList** in your router page. The app walks you through it.
-> **Never choose WhiteList.** It can lock everyone out.
-
-## License
-
-Distributed under the MIT License. See `LICENSE` for details.
 
 ---
 
-&copy; 2026 Huerte
+| | |
+|---|---|
+| **Devices** | Shows who is on your WiFi, with an Internet switch for each one |
+| **Websites** | Stops social media, videos, games, gambling or any website for the whole house |
+| **WiFi** | Changes your WiFi name and password |
+| **Help** | Fixes for slow internet and unknown devices, in plain words |
+
+[Screenshots of each feature](docs/features.md).
+
+## Install
+
+**Windows:** open [YFi-Control-Setup.exe](https://github.com/Huerte/yfi-control/releases/latest/download/YFi-Control-Setup.exe) and click **Next**. If Windows does not know the publisher, click **More info**, then **Run anyway**.
+
+**Android:** open [YFi-Control.apk](https://github.com/Huerte/yfi-control/releases/latest/download/YFi-Control.apk) and allow your browser to install apps if asked. [Phone guide](docs/android.md).
+
+Help: [setup](docs/setup-guide.md) · [devices](docs/devices.md) · [websites](docs/websites.md) · [WiFi](docs/wifi.md) · [common problems](docs/troubleshooting.md)
+
+> [!IMPORTANT]
+> This app works with **TETCO** routers only. Before you can stop a device, turn on **MAC Filtering** with **BlackList** once: [how](docs/setup-guide.md#step-3-turn-on-device-blocking). **Never choose WhiteList.** It can lock everyone out.
+
+> [!NOTE]
+> The app talks only to your router. No account, no ads, and nothing is sent to us.
+
+## Credits and support
+
+Made by [Huerte](https://github.com/Huerte). If YFi Control is useful to you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/huerte).
+
+Built with [Electron](https://www.electronjs.org) and [Capacitor](https://capacitorjs.com). Want to help? Read [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+[MIT](LICENSE)

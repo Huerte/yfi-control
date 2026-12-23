@@ -171,12 +171,18 @@ const routes = {
     const r = await router.devices();
     const names = readJson('names.json'); const extra = readJson('devices.json');
     const mine = ownMacs(); const ips = ownIps();
+    // A stopped device loses its lease, and its hostname with it. The UI needs that name to
+    // recognise the same phone when it joins the other WiFi band with another MAC.
+    const hosts = readJson('hosts.json'); let hostsChanged = false;
     for (const d of r.devices) {
+      if (!d.hostname) d.hostname = hosts[d.mac] || '';
+      else if (hosts[d.mac] !== d.hostname) { hosts[d.mac] = d.hostname; hostsChanged = true; }
       d.nickname = names[d.mac] || '';
       d.type = extra[d.mac]?.type || '';
       d.split = !!extra[d.mac]?.split;
       d.isThisComputer = mine.has(d.mac) || !!(d.ip && ips.has(d.ip));
     }
+    if (hostsChanged) writeJson('hosts.json', hosts);
     // Remember which devices have been seen, for "Warn me about new devices".
     const known = readJson('known.json');
     const macs = r.devices.map((d) => d.mac);
@@ -232,7 +238,7 @@ const routes = {
     return { ok: true };
   },
   'POST /api/reset': async () => {
-    for (const f of ['names.json', 'devices.json', 'known.json', 'settings.json']) fs.rmSync(path.join(dataDir, f), { force: true });
+    for (const f of ['names.json', 'devices.json', 'hosts.json', 'known.json', 'settings.json']) fs.rmSync(path.join(dataDir, f), { force: true });
     await router.logout();
     applyAddress();
     return { ok: true };
