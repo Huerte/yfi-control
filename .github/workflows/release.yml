@@ -354,18 +354,18 @@ jobs:
           badge_url="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/badges/virustotal.json"
 
           cat > release_notes.md <<EOF
-${cleaned_body}
+          ${cleaned_body}
 
-## Security & Verification
+          ## Security & Verification
 
-[![VirusTotal](${badge_url})](https://www.virustotal.com/gui/file/${EXE_SHA})
+          [![VirusTotal](${badge_url})](https://www.virustotal.com/gui/file/${EXE_SHA})
 
-| Binary | VirusTotal | SHA-256 | Report |
-|---|---|---|---|
-| \`YFi-Control-Setup.exe\` | ${EXE_DET}/${EXE_TOT} clean | \`${EXE_SHA}\` | [View report](https://www.virustotal.com/gui/file/${EXE_SHA}) |
-| \`YFi-Control.apk\` | ${APK_DET}/${APK_TOT} clean | \`${APK_SHA}\` | [View report](https://www.virustotal.com/gui/file/${APK_SHA}) |
+          | Binary | VirusTotal | SHA-256 | Report |
+          |---|---|---|---|
+          | \`YFi-Control-Setup.exe\` | ${EXE_DET}/${EXE_TOT} clean | \`${EXE_SHA}\` | [View report](https://www.virustotal.com/gui/file/${EXE_SHA}) |
+          | \`YFi-Control.apk\` | ${APK_DET}/${APK_TOT} clean | \`${APK_SHA}\` | [View report](https://www.virustotal.com/gui/file/${APK_SHA}) |
 
-Verify checksums with \`sha256sum -c <binary>.sha256\` and build provenance with \`gh attestation verify <binary> --repo ${GITHUB_REPOSITORY}\`.
-EOF
+          Verify checksums with \`sha256sum -c <binary>.sha256\` and build provenance with \`gh attestation verify <binary> --repo ${GITHUB_REPOSITORY}\`.
+          EOF
 
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release_notes.md
