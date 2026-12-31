@@ -1,21 +1,68 @@
-# Publish a GitHub release tagged like v1.2.3 and this attaches the Windows installer and the Android APK.
+# Publish a GitHub release tagged like v1.2.3 and this attaches the Windows installer,
+# the Android APK, SHA-256 checksums, build provenance attestations, and VirusTotal results.
 # File names have no version in them, so the README's releases/latest/download/ links always work.
 name: Release
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag (e.g. v1.2.0)"
+        required: true
+        type: string
 
 permissions:
-  contents: read
+  contents: write
+  id-token: write
+  attestations: write
 
 jobs:
+  check:
+    name: Check release assets
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.info.outputs.tag }}
+      has_exe: ${{ steps.info.outputs.has_exe }}
+      has_apk: ${{ steps.info.outputs.has_apk }}
+    steps:
+      - name: Inspect existing release assets
+        id: info
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          TAG="${INPUT_TAG:-$EVENT_TAG}"
+          if [ -z "$TAG" ]; then
+            echo "::error::No release tag resolved."
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' || true)
+          if echo "$assets" | grep -qx "YFi-Control-Setup.exe"; then
+            echo "has_exe=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_exe=false" >> "$GITHUB_OUTPUT"
+          fi
+          if echo "$assets" | grep -qx "YFi-Control.apk"; then
+            echo "has_apk=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_apk=false" >> "$GITHUB_OUTPUT"
+          fi
+
   windows:
     name: Windows installer
+    needs: check
+    if: needs.check.outputs.has_exe != 'true'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.tag }}
 
       - uses: actions/setup-node@v4
         with:
@@ -26,11 +73,16 @@ jobs:
       - name: Build installer
         shell: bash
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
           [[ "$TAG" =~ ^v?([0-9]+\.[0-9]+\.[0-9]+)$ ]] || { echo "::error::Tag must look like v1.2.3, got '$TAG'"; exit 1; }
           npm version "${BASH_REMATCH[1]}" --no-git-tag-version --allow-same-version
           npx electron-builder --win nsis --publish never -c.nsis.artifactName=YFi-Control-Setup.exe
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/YFi-Control-Setup.exe
 
       - uses: actions/upload-artifact@v4
         with:
@@ -40,10 +92,14 @@ jobs:
 
   android:
     name: Android APK
+    needs: check
+    if: needs.check.outputs.has_apk != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.tag }}
 
       - uses: actions/setup-node@v4
         with:
@@ -68,7 +124,7 @@ jobs:
 
       - name: Set version from the tag
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ needs.check.outputs.tag }}
         run: |
           [[ "$TAG" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)$ ]] || { echo "::error::Tag must look like v1.2.3, got '$TAG'"; exit 1; }
           code=$(( 10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]} ))
@@ -94,27 +150,222 @@ jobs:
           fi
           echo "Signed with the right key."
 
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: android-app/YFi-Control.apk
+
       - uses: actions/upload-artifact@v4
         with:
           name: android
           path: android-app/YFi-Control.apk
           if-no-files-found: error
 
-  attach:
-    name: Attach to release
-    needs: [windows, android]
+  security:
+    name: Security scan & publish
+    needs: [check, windows, android]
+    if: always() && needs.check.result == 'success' && (needs.windows.result == 'success' || needs.windows.result == 'skipped') && (needs.android.result == 'success' || needs.android.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      contents: write
+    timeout-minutes: 30
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Download newly built Windows installer
+        if: needs.check.outputs.has_exe != 'true'
+        uses: actions/download-artifact@v4
         with:
+          name: windows
           path: files
-          merge-multiple: true
 
-      - name: Upload
+      - name: Download newly built Android APK
+        if: needs.check.outputs.has_apk != 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: android
+          path: files
+
+      - name: Fetch existing or upload newly built binaries
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.event.release.tag_name }}
-        run: gh release upload "$TAG" files/YFi-Control-Setup.exe files/YFi-Control.apk --clobber --repo "$GITHUB_REPOSITORY"
+          TAG: ${{ needs.check.outputs.tag }}
+          HAS_EXE: ${{ needs.check.outputs.has_exe }}
+          HAS_APK: ${{ needs.check.outputs.has_apk }}
+        run: |
+          mkdir -p files
+          if [ "$HAS_EXE" = "true" ]; then
+            gh release download "$TAG" -p "YFi-Control-Setup.exe" -D files --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release upload "$TAG" files/YFi-Control-Setup.exe --clobber --repo "$GITHUB_REPOSITORY"
+          fi
+          if [ "$HAS_APK" = "true" ]; then
+            gh release download "$TAG" -p "YFi-Control.apk" -D files --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release upload "$TAG" files/YFi-Control.apk --clobber --repo "$GITHUB_REPOSITORY"
+          fi
+
+      - name: Compute and upload SHA-256 checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          (cd files && sha256sum "YFi-Control-Setup.exe" > "YFi-Control-Setup.exe.sha256")
+          (cd files && sha256sum "YFi-Control.apk" > "YFi-Control.apk.sha256")
+          gh release upload "$TAG" files/YFi-Control-Setup.exe.sha256 files/YFi-Control.apk.sha256 --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Scan binaries with VirusTotal
+        id: vt
+        env:
+          VT_API_KEY: ${{ secrets.VIRUSTOTAL_API_KEY }}
+        run: |
+          if [ -z "$VT_API_KEY" ]; then
+            echo "::error::VIRUSTOTAL_API_KEY secret is missing."
+            exit 1
+          fi
+
+          scan_file() {
+            local file="$1"
+            local sha256
+            sha256=$(sha256sum "$file" | awk '{print $1}')
+
+            local resp_file
+            resp_file=$(mktemp)
+            local code
+            code=$(curl -sS -o "$resp_file" -w "%{http_code}" -H "x-apikey: $VT_API_KEY" "https://www.virustotal.com/api/v3/files/$sha256")
+
+            local has_stats="false"
+            if [ "$code" = "200" ]; then
+              local total_check
+              total_check=$(jq -r '(.data.attributes.last_analysis_stats // {}) | ((.malicious // 0) + (.suspicious // 0) + (.undetected // 0) + (.harmless // 0))' "$resp_file")
+              if [ "$total_check" -gt 0 ]; then
+                has_stats="true"
+              fi
+            fi
+
+            if [ "$has_stats" != "true" ]; then
+              local size upload_url upload_resp analysis_id
+              size=$(stat -c%s "$file")
+              if [ "$size" -gt 31457280 ]; then
+                upload_url=$(curl -sS -f -H "x-apikey: $VT_API_KEY" "https://www.virustotal.com/api/v3/files/upload_url" | jq -r '.data')
+              else
+                upload_url="https://www.virustotal.com/api/v3/files"
+              fi
+              upload_resp=$(curl -sS -f -X POST "$upload_url" -H "x-apikey: $VT_API_KEY" -F "file=@$file")
+              analysis_id=$(echo "$upload_resp" | jq -r '.data.id')
+
+              local status=""
+              for _ in $(seq 1 60); do
+                sleep 20
+                status=$(curl -sS -f -H "x-apikey: $VT_API_KEY" "https://www.virustotal.com/api/v3/analyses/$analysis_id" | jq -r '.data.attributes.status')
+                echo "Analysis $analysis_id status: $status" >&2
+                if [ "$status" = "completed" ]; then
+                  break
+                fi
+              done
+
+              if [ "$status" != "completed" ]; then
+                echo "::error::VirusTotal analysis timed out for $file"
+                exit 1
+              fi
+
+              curl -sS -f -H "x-apikey: $VT_API_KEY" "https://www.virustotal.com/api/v3/files/$sha256" > "$resp_file"
+            fi
+
+            local detected total
+            detected=$(jq -r '(.data.attributes.last_analysis_stats.malicious // 0) + (.data.attributes.last_analysis_stats.suspicious // 0)' "$resp_file")
+            total=$(jq -r '(.data.attributes.last_analysis_stats.malicious // 0) + (.data.attributes.last_analysis_stats.suspicious // 0) + (.data.attributes.last_analysis_stats.undetected // 0) + (.data.attributes.last_analysis_stats.harmless // 0)' "$resp_file")
+            rm -f "$resp_file"
+            echo "$sha256 $detected $total"
+          }
+
+          read -r exe_sha exe_det exe_tot <<< "$(scan_file files/YFi-Control-Setup.exe)"
+          read -r apk_sha apk_det apk_tot <<< "$(scan_file files/YFi-Control.apk)"
+
+          total_det=$((exe_det + apk_det))
+          total_eng=$((exe_tot + apk_tot))
+          if [ "$total_det" -eq 0 ]; then
+            badge_color="#0dac08"
+          else
+            badge_color="#ff9800"
+          fi
+
+          jq -n \
+            --arg msg "${total_det}/${total_eng} clean" \
+            --arg color "$badge_color" \
+            '{
+              schemaVersion: 1,
+              label: "VirusTotal",
+              message: $msg,
+              color: $color,
+              namedLogo: "virustotal",
+              logoColor: "white"
+            }' > virustotal.json
+
+          cat virustotal.json
+
+          {
+            echo "exe_sha=$exe_sha"
+            echo "exe_det=$exe_det"
+            echo "exe_tot=$exe_tot"
+            echo "apk_sha=$apk_sha"
+            echo "apk_det=$apk_det"
+            echo "apk_tot=$apk_tot"
+            echo "total_det=$total_det"
+            echo "total_eng=$total_eng"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Push virustotal.json to badges branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+        run: |
+          blob_sha=$(jq -n --rawfile content virustotal.json '{content: $content, encoding: "utf-8"}' \
+            | gh api "repos/$GITHUB_REPOSITORY/git/blobs" --input - --jq '.sha')
+
+          tree_sha=$(jq -n --arg blob "$blob_sha" \
+            '{tree: [{path: "virustotal.json", mode: "100644", type: "blob", sha: $blob}]}' \
+            | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq '.sha')
+
+          parent_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/badges" --jq '.object.sha' 2>/dev/null || true)
+
+          if [ -n "$parent_sha" ]; then
+            commit_sha=$(jq -n --arg msg "Update VirusTotal badge for $TAG" --arg tree "$tree_sha" --arg parent "$parent_sha" \
+              '{message: $msg, tree: $tree, parents: [$parent]}' \
+              | gh api "repos/$GITHUB_REPOSITORY/git/commits" --input - --jq '.sha')
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/badges" -f sha="$commit_sha" >/dev/null
+          else
+            commit_sha=$(jq -n --arg msg "Initialize VirusTotal badge for $TAG" --arg tree "$tree_sha" \
+              '{message: $msg, tree: $tree}' \
+              | gh api "repos/$GITHUB_REPOSITORY/git/commits" --input - --jq '.sha')
+            gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/badges" -f sha="$commit_sha" >/dev/null
+          fi
+
+      - name: Update release notes with Security & Verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.check.outputs.tag }}
+          EXE_SHA: ${{ steps.vt.outputs.exe_sha }}
+          EXE_DET: ${{ steps.vt.outputs.exe_det }}
+          EXE_TOT: ${{ steps.vt.outputs.exe_tot }}
+          APK_SHA: ${{ steps.vt.outputs.apk_sha }}
+          APK_DET: ${{ steps.vt.outputs.apk_det }}
+          APK_TOT: ${{ steps.vt.outputs.apk_tot }}
+        run: |
+          current_body=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq '.body')
+          cleaned_body=$(python3 -c 'import re, sys; text = sys.stdin.read(); print(re.sub(r"\n*## Security & Verification\b.*", "", text, flags=re.DOTALL).rstrip())' <<< "$current_body")
+
+          badge_url="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/${GITHUB_REPOSITORY}/badges/virustotal.json"
+
+          cat > release_notes.md <<EOF
+${cleaned_body}
+
+## Security & Verification
+
+[![VirusTotal](${badge_url})](https://www.virustotal.com/gui/file/${EXE_SHA})
+
+| Binary | VirusTotal | SHA-256 | Report |
+|---|---|---|---|
+| \`YFi-Control-Setup.exe\` | ${EXE_DET}/${EXE_TOT} clean | \`${EXE_SHA}\` | [View report](https://www.virustotal.com/gui/file/${EXE_SHA}) |
+| \`YFi-Control.apk\` | ${APK_DET}/${APK_TOT} clean | \`${APK_SHA}\` | [View report](https://www.virustotal.com/gui/file/${APK_SHA}) |
+
+Verify checksums with \`sha256sum -c <binary>.sha256\` and build provenance with \`gh attestation verify <binary> --repo ${GITHUB_REPOSITORY}\`.
+EOF
+
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file release_notes.md

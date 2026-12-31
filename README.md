@@ -7,6 +7,7 @@
 <p align="center">
   <a href="https://github.com/Huerte/yfi-control/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Huerte/yfi-control?color=2563EB"></a>
   <a href="https://github.com/Huerte/yfi-control/actions/workflows/release.yml"><img alt="Build" src="https://img.shields.io/github/actions/workflow/status/Huerte/yfi-control/release.yml"></a>
+  <a href="https://github.com/Huerte/yfi-control/releases/latest#security--verification"><img alt="VirusTotal" src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/Huerte/yfi-control/badges/virustotal.json"></a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%20%7C%20Android-blue">
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/Huerte/yfi-control"></a>
 </p>
