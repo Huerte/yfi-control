@@ -323,9 +323,9 @@ jobs:
             '{tree: [{path: "virustotal.json", mode: "100644", type: "blob", sha: $blob}]}' \
             | gh api "repos/$GITHUB_REPOSITORY/git/trees" --input - --jq '.sha')
 
-          parent_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/badges" --jq '.object.sha' 2>/dev/null || true)
+          parent_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/badges" --jq '.object.sha // empty' 2>/dev/null || true)
 
-          if [ -n "$parent_sha" ]; then
+          if [[ "$parent_sha" =~ ^[0-9a-f]{40}$ ]]; then
             commit_sha=$(jq -n --arg msg "Update VirusTotal badge for $TAG" --arg tree "$tree_sha" --arg parent "$parent_sha" \
               '{message: $msg, tree: $tree, parents: [$parent]}' \
               | gh api "repos/$GITHUB_REPOSITORY/git/commits" --input - --jq '.sha')
