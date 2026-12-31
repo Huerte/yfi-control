@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "label": "VirusTotal",
+  "message": "0/132 clean",
+  "color": "#0dac08",
+  "namedLogo": "virustotal",
+  "logoColor": "white"
+}
